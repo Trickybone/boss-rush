@@ -20,8 +20,8 @@ time, and ask for a screenshot when unsure where something is in Studio's UI
 
 | Folder | Goes to | Contents |
 |---|---|---|
-| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `PlayerData` (DataStore, shop), `Lobby`, `DevMode` (dev tools, server-checked) |
-| `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel` |
+| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `PlayerData` (DataStore, shop), `Lobby`, `DevMode` (dev tools, server-checked) |
+| `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel` |
 | `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Rarities`, `Sounds`, `Bosses/*` |
 | `src/character` | StarterCharacterScripts | disables health regen |
 
@@ -41,8 +41,10 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
 3. **New remotes** go in `default.project.json` under
    `ReplicatedStorage.Remotes`. Never create remotes at runtime.
 4. **Round state is shared through attributes** on ReplicatedStorage
-   (`RoundState`, `TimeLeft`, `BossUserId`, `BossName`, `BossId`, `BossLow`)
-   and on players (`Points`, `OwnedWeapons`, `EquippedWeapon`, `CD_<ability>`).
+   (`RoundState`, `TimeLeft`, `BossUserId`, `BossName`, `BossId`, `BossLow`,
+   `ArenaVoting`, `ArenaId`, `ArenaName`), the `ReplicatedStorage.ArenaVote`
+   folder (one IntValue of votes per arena) and on players (`Points`,
+   `OwnedWeapons`, `EquippedWeapon`, `CD_<ability>`, `VotedArena`).
    Keep these names stable; several scripts read them.
 5. **Design decisions the owner has made. Don't change these without asking:**
    - The boss is always picked at random (never the same player twice in a
@@ -113,9 +115,10 @@ name in Workspace, add it here.
 
 | Name in Workspace | What it must contain | Used by |
 |---|---|---|
-| `Spawns` (Folder) | Parts `Boss` and `Players` (characters appear 5 studs above each part's centre). A `Lobby` part here is only used if the lobby has no `Spawn`. | `RoundManager` |
+| `Arenas` (Folder, optional) | One **Model** per arena. Each Model: a string attribute `DisplayName` (shown in the vote; the Model's name is used if missing), optionally an `Image` attribute (`rbxassetid://…` string or a bare asset id number) for the vote card, and a child **Folder `Spawns`** with **anchored** parts `Boss` and `Players` (same rule as below). Model names must be unique; they're the arena ids. Arenas sit side by side, far apart; nothing is cloned or moved at runtime. An arena missing its Spawns parts is skipped with a warning. With 2+ arenas players vote during Intermission; with 1 it's always used (no vote). | `Arenas`, `ArenaVote`, `RoundManager`, `DevMode` |
+| `Spawns` (Folder) | Parts `Boss` and `Players` (characters appear 5 studs above each part's centre). Used for rounds only when there's no `Arenas` folder (or no valid arena in it). A `Lobby` part here is only used if the lobby has no `Spawn`. | `RoundManager` |
 | `Lobby` (Model, optional) | `Spawn` part, `Leaderboard` part, a ProximityPrompt named `ShopPrompt`. The owner's lobby is kept. At runtime `Lobby.luau` adds any of these that are missing, plus decorations, in a `Furnishings` folder placed relative to the biggest flat part (the floor). With no `Lobby` model at all, a plain walled floor is made at `Config.LobbyPosition`. | `Lobby` |
-| `Arena` (Model) | The fighting area. Nothing looks it up by name yet. | (none) |
+| `Arenas.StoneArena`, `Arenas.FrozenRuins` (Models) | The two arenas in the map today (DisplayNames "Stone Arena" and "Frozen Ruins"). Frozen Ruins sits at x=450, Stone Arena at the origin, the lobby at x=-220. Place a new arena at least ~250 studs from the others. | `Arenas` |
 | `BossMinions` (Folder) | Made and emptied by code: the Summoner's minions. Don't put anything in the map with this name. | `BossAbilities`, `RoundManager` |
 
 ## Working alongside other sessions

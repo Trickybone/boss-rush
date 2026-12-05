@@ -9,6 +9,7 @@
 --   BossName      the boss's DisplayName
 --   BossId        name of the boss's module in Shared.Bosses
 --   BossLow       true once the boss drops below Config.BossLowThreshold
+--   ArenaVoting, ArenaId, ArenaName: see ArenaVote.luau
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,6 +22,7 @@ local BossAbilities = require(script.Parent.BossAbilities)
 local PlayerData = require(script.Parent.PlayerData)
 local Lobby = require(script.Parent.Lobby)
 local DevMode = require(script.Parent.DevMode)
+local ArenaVote = require(script.Parent.ArenaVote)
 local Weapons = require(Shared.Weapons)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -65,6 +67,11 @@ local function announce(text: string)
 	Remotes.Announce:FireAllClients(text)
 end
 
+-- The arena this round is fought in (from the vote), or nil when the map
+-- has no Workspace.Arenas: then the Boss/Players parts in Workspace.Spawns
+-- are used, as before arenas existed.
+local currentArena: Model? = nil
+
 local function spawnPosition(kind: string): Vector3
 	if kind == "Lobby" then
 		local lobbySpawn = Lobby.spawnPosition()
@@ -72,7 +79,8 @@ local function spawnPosition(kind: string): Vector3
 			return lobbySpawn
 		end
 	end
-	local folder = workspace:FindFirstChild("Spawns")
+	local folder = if kind ~= "Lobby" and currentArena then currentArena:FindFirstChild("Spawns") else nil
+	folder = folder or workspace:FindFirstChild("Spawns")
 	local part = folder and folder:FindFirstChild(kind)
 	if part and part:IsA("BasePart") then
 		return part.Position
@@ -439,6 +447,7 @@ local function loop()
 		end
 
 		setState("Intermission")
+		ArenaVote.open()
 		local enoughPlayers = true
 		for secondsLeft = intermissionTime(), 1, -1 do
 			setTimeLeft(secondsLeft)
@@ -453,11 +462,20 @@ local function loop()
 		end
 
 		if enoughPlayers then
+			-- The vote ends: pick the arena (nil = no arenas, use Workspace.Spawns).
+			local voteOk, arena = pcall(ArenaVote.close, announce)
+			if not voteOk then
+				warn("Arena vote failed:", arena)
+				arena = nil
+			end
+			currentArena = arena
 			local ok, err = pcall(runRound)
 			if not ok then
 				warn("Round crashed:", err)
 			end
 			cleanUpRound()
+		else
+			ArenaVote.cancel()
 		end
 	end
 end
@@ -471,6 +489,7 @@ function RoundManager.start()
 	ReplicatedStorage:SetAttribute("BossId", "")
 
 	ReplicatedStorage:SetAttribute("BossLow", false)
+	ArenaVote.start()
 	-- A problem building the lobby must never stop rounds from running.
 	local lobbyOk, lobbyError = pcall(Lobby.start)
 	if not lobbyOk then

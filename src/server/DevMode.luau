@@ -7,7 +7,8 @@
 --
 -- Shared state (ReplicatedStorage attributes, for the panel and the
 -- "DEV MODE" label): DevNoCooldowns, DevSolo, DevShortTimers, DevBossType
--- ("" = random), DevBossUserId (0 = random). Per player: DevGod.
+-- ("" = random), DevBossUserId (0 = random), DevArena (arena Model name,
+-- "" = players vote). Per player: DevGod.
 --
 -- The round manager reads DevMode.flags / startNow / endRequest and adds
 -- its own commands to DevMode.actions.
@@ -19,6 +20,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local PlayerData = require(script.Parent.PlayerData)
+local Arenas = require(script.Parent.Arenas)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local DevMode = {}
@@ -30,6 +32,7 @@ DevMode.flags = {
 }
 DevMode.bossType = "" -- boss module name, "" = random
 DevMode.bossUserId = 0 -- who plays the boss, 0 = random
+DevMode.arenaId = "" -- arena Model name in Workspace.Arenas, "" = players vote
 DevMode.startNow = false -- skip the rest of the intermission
 DevMode.endRequest = nil :: string? -- "PlayersWin" / "BossWins"
 DevMode.keepDummies = false -- respawn dead solo dummies
@@ -50,6 +53,7 @@ local function publish()
 	ReplicatedStorage:SetAttribute("DevShortTimers", DevMode.flags.ShortTimers)
 	ReplicatedStorage:SetAttribute("DevBossType", DevMode.bossType)
 	ReplicatedStorage:SetAttribute("DevBossUserId", DevMode.bossUserId)
+	ReplicatedStorage:SetAttribute("DevArena", DevMode.arenaId)
 end
 
 local function onOff(value: boolean): string
@@ -189,6 +193,21 @@ function commands.CycleBossPlayer()
 	publish()
 	local chosen = Players:GetPlayerByUserId(DevMode.bossUserId)
 	return `Boss player: {if chosen then chosen.DisplayName else "Random"}`
+end
+
+function commands.CycleArena()
+	-- "" (players vote) first, then the arenas in vote-screen order.
+	local ids = { "" }
+	for _, arena in Arenas.find() do
+		table.insert(ids, arena.id)
+	end
+	local index = table.find(ids, DevMode.arenaId) or 1
+	DevMode.arenaId = ids[index % #ids + 1]
+	publish()
+	if #ids == 1 then
+		return "No valid arenas in Workspace.Arenas: rounds use Workspace.Spawns."
+	end
+	return `Next arena: {if DevMode.arenaId == "" then "Vote" else DevMode.arenaId}`
 end
 
 function commands.EndRound(_player, winner)

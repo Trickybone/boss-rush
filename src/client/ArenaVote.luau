@@ -1,0 +1,224 @@
+-- The arena vote screen, shown during Intermission when the map has two or
+-- more arenas. One card per arena; click a card to vote (click another to
+-- change your vote). The server checks every vote and keeps the counts
+-- (see src/server/ArenaVote.luau); this only shows them.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local VoteFolder = ReplicatedStorage:WaitForChild("ArenaVote")
+
+local player = Players.LocalPlayer
+
+local ArenaVote = {}
+
+local CARD_WIDTH = 170
+local CARD_HEIGHT = 130
+local PICKED = Color3.fromRGB(255, 200, 60)
+
+local function corner(parent: Instance, radius: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius)
+	c.Parent = parent
+end
+
+local function label(props: { [string]: any }): TextLabel
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Font = Enum.Font.GothamBold
+	l.TextColor3 = Color3.new(1, 1, 1)
+	l.TextSize = 16
+	for key, value in props do
+		(l :: any)[key] = value
+	end
+	return l
+end
+
+-- The arenas' vote values, in the server's order.
+local function arenaValues(): { IntValue }
+	local values = {}
+	for _, value in VoteFolder:GetChildren() do
+		if value:IsA("IntValue") then
+			table.insert(values, value)
+		end
+	end
+	table.sort(values, function(a, b)
+		return (a:GetAttribute("Order") or 0) < (b:GetAttribute("Order") or 0)
+	end)
+	return values
+end
+
+local function makeCard(value: IntValue, parent: Instance): TextButton
+	local card = Instance.new("TextButton")
+	card.Name = value.Name
+	card.Size = UDim2.new(0, CARD_WIDTH, 0, CARD_HEIGHT)
+	card.BackgroundColor3 = Color3.fromRGB(40, 40, 52)
+	card.AutoButtonColor = true
+	card.Text = ""
+	corner(card, 8)
+	card.Parent = parent
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Name = "Picked"
+	stroke.Color = PICKED
+	stroke.Thickness = 3
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Enabled = false
+	stroke.Parent = card
+
+	local image = value:GetAttribute("Image")
+	if typeof(image) == "string" and image ~= "" then
+		local picture = Instance.new("ImageLabel")
+		picture.Position = UDim2.new(0, 6, 0, 6)
+		picture.Size = UDim2.new(1, -12, 1, -58)
+		picture.BackgroundTransparency = 1
+		picture.ScaleType = Enum.ScaleType.Crop
+		picture.Image = image
+		corner(picture, 6)
+		picture.Parent = card
+	end
+
+	label({
+		Name = "ArenaName",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 6, 1, -24),
+		Size = UDim2.new(1, -12, 0, 24),
+		TextScaled = true,
+		Text = value:GetAttribute("DisplayName") or value.Name,
+		Parent = card,
+	})
+	label({
+		Name = "Votes",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 6, 1, -4),
+		Size = UDim2.new(1, -12, 0, 20),
+		Font = Enum.Font.Gotham,
+		TextSize = 14,
+		TextColor3 = Color3.fromRGB(200, 200, 210),
+		Parent = card,
+	})
+
+	card.Activated:Connect(function()
+		Remotes.VoteArena:FireServer(value.Name)
+	end)
+	return card
+end
+
+function ArenaVote.start()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "ArenaVote"
+	gui.ResetOnSpawn = false
+	gui.Enabled = false
+	gui.Parent = player:WaitForChild("PlayerGui")
+
+	local panel = Instance.new("Frame")
+	panel.AnchorPoint = Vector2.new(0.5, 1)
+	panel.Position = UDim2.new(0.5, 0, 1, -90)
+	panel.Size = UDim2.new(0, 0, 0, CARD_HEIGHT + 50)
+	panel.AutomaticSize = Enum.AutomaticSize.X
+	panel.BackgroundColor3 = Color3.new(0, 0, 0)
+	panel.BackgroundTransparency = 0.35
+	corner(panel, 10)
+	panel.Parent = gui
+
+	local padding = Instance.new("UIPadding")
+	padding.PaddingLeft = UDim.new(0, 10)
+	padding.PaddingRight = UDim.new(0, 10)
+	padding.Parent = panel
+
+	local title = label({
+		Position = UDim2.new(0, 0, 0, 6),
+		Size = UDim2.new(1, 0, 0, 30),
+		TextSize = 20,
+		Parent = panel,
+	})
+
+	local row = Instance.new("Frame")
+	row.Position = UDim2.new(0, 0, 0, 40)
+	row.Size = UDim2.new(0, 0, 0, CARD_HEIGHT)
+	row.AutomaticSize = Enum.AutomaticSize.X
+	row.BackgroundTransparency = 1
+	row.Parent = panel
+
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.Padding = UDim.new(0, 10)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = row
+
+	-- Cards are rebuilt when the arena list changes, and only their text
+	-- when votes change.
+	local cards: { [string]: TextButton } = {}
+
+	local function updateCards()
+		local mine = player:GetAttribute("VotedArena")
+		for _, value in arenaValues() do
+			local card = cards[value.Name]
+			if card then
+				local votes = card:FindFirstChild("Votes") :: TextLabel
+				votes.Text = if value.Value == 1 then "1 vote" else `{value.Value} votes`
+				local stroke = card:FindFirstChild("Picked") :: UIStroke
+				stroke.Enabled = value.Name == mine
+			end
+		end
+	end
+
+	local function rebuild()
+		for _, card in cards do
+			card:Destroy()
+		end
+		table.clear(cards)
+		for index, value in arenaValues() do
+			local card = makeCard(value, row)
+			card.LayoutOrder = index
+			cards[value.Name] = card
+		end
+		updateCards()
+	end
+
+	local function updateVisibility()
+		local voting = ReplicatedStorage:GetAttribute("ArenaVoting") == true
+			and ReplicatedStorage:GetAttribute("RoundState") == "Intermission"
+		-- One arena (or none): nothing to vote on, so no vote screen.
+		gui.Enabled = voting and #arenaValues() >= 2
+	end
+
+	local function updateTitle()
+		local timeLeft = ReplicatedStorage:GetAttribute("TimeLeft") or 0
+		local forced = ReplicatedStorage:GetAttribute("ArenaName") or ""
+		title.Text = if forced ~= ""
+			then `Next arena: {forced}  ({timeLeft}s)`
+			else `Vote for the arena!  ({timeLeft}s)`
+	end
+
+	local function watch(value: Instance)
+		if value:IsA("IntValue") then
+			value.Changed:Connect(updateCards)
+		end
+	end
+
+	VoteFolder.ChildAdded:Connect(function(value)
+		watch(value)
+		rebuild()
+		updateVisibility()
+	end)
+	VoteFolder.ChildRemoved:Connect(function()
+		rebuild()
+		updateVisibility()
+	end)
+	for _, value in VoteFolder:GetChildren() do
+		watch(value)
+	end
+	player:GetAttributeChangedSignal("VotedArena"):Connect(updateCards)
+	ReplicatedStorage:GetAttributeChangedSignal("ArenaVoting"):Connect(updateVisibility)
+	ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(updateVisibility)
+	ReplicatedStorage:GetAttributeChangedSignal("TimeLeft"):Connect(updateTitle)
+	ReplicatedStorage:GetAttributeChangedSignal("ArenaName"):Connect(updateTitle)
+
+	rebuild()
+	updateVisibility()
+	updateTitle()
+end
+
+return ArenaVote

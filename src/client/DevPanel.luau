@@ -54,6 +54,10 @@ local entries: { Entry } = {
 		local bossType = attr("DevBossType")
 		return `Next boss: {if bossType == nil or bossType == "" then "Random" else bossType}`
 	end },
+	{ command = "CycleArena", label = function()
+		local arena = attr("DevArena")
+		return `Next arena: {if arena == nil or arena == "" then "Vote" else arena}`
+	end },
 	{ command = "CycleBossPlayer", label = function()
 		local chosen = Players:GetPlayerByUserId(attr("DevBossUserId") or 0)
 		return `Boss player: {if chosen then chosen.DisplayName else "Random"}`
@@ -209,7 +213,7 @@ local function buildPanel(gui: ScreenGui)
 		end
 	end)
 
-	for _, name in { "DevSolo", "DevShortTimers", "DevNoCooldowns", "DevBossType", "DevBossUserId" } do
+	for _, name in { "DevSolo", "DevShortTimers", "DevNoCooldowns", "DevBossType", "DevBossUserId", "DevArena" } do
 		ReplicatedStorage:GetAttributeChangedSignal(name):Connect(refresh)
 	end
 	player:GetAttributeChangedSignal("DevGod"):Connect(refresh)

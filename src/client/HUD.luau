@@ -43,6 +43,18 @@ local function bossHumanoid(): Humanoid?
 	return character and character:FindFirstChildOfClass("Humanoid")
 end
 
+-- "  ·  <prefix>X" once the arena is known (see server ArenaVote.luau),
+-- "  ·  Vote for the arena!" while it's still being voted on.
+local function arenaText(prefix: string): string
+	local name = ReplicatedStorage:GetAttribute("ArenaName") or ""
+	if name ~= "" then
+		return `  ·  {prefix}{name}`
+	elseif ReplicatedStorage:GetAttribute("ArenaVoting") then
+		return "  ·  Vote for the arena!"
+	end
+	return ""
+end
+
 local function aliveFighters(): number
 	local team = game:GetService("Teams"):FindFirstChild("Players") :: Team?
 	if not team then
@@ -135,9 +147,9 @@ function HUD.refresh(status: TextLabel, bossBar: Frame, bossFill: Frame, bossTex
 			local needed = ReplicatedStorage:GetAttribute("PlayersNeeded") or 2
 			status.Text = `Waiting for players ({#Players:GetPlayers()}/{needed})`
 		elseif state == "Intermission" then
-			status.Text = `Round starts in {timeLeft}s`
+			status.Text = `Round starts in {timeLeft}s{arenaText("Next arena: ")}`
 		elseif state == "Starting" then
-			status.Text = if timeLeft > 0 then `Get ready... {timeLeft}` else "Get ready..."
+			status.Text = (if timeLeft > 0 then `Get ready... {timeLeft}` else "Get ready...") .. arenaText("")
 		elseif state == "Active" then
 			local role = if player.Team and player.Team.Name == "Boss" then "You are the BOSS" else `{aliveFighters()} fighters alive`
 			status.Text = `{formatTime(timeLeft)}  ·  {role}`
@@ -146,6 +158,10 @@ function HUD.refresh(status: TextLabel, bossBar: Frame, bossFill: Frame, bossTex
 		else
 			status.Text = ""
 		end
+
+		-- Wider only while it also shows the arena.
+		local wide = (state == "Intermission" or state == "Starting") and arenaText("") ~= ""
+		status.Size = UDim2.new(0, if wide then 560 else 460, 0, 36)
 
 		local humanoid = if state == "Active" or state == "Ended" then bossHumanoid() else nil
 		if humanoid then

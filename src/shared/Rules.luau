@@ -116,4 +116,51 @@ function Rules.isPosition(value: unknown): boolean
 	return magnitude == magnitude and magnitude < 1e6
 end
 
+-- Arena vote -------------------------------------------------------------
+-- `arenaIds` is the list of arena Model names, in the order they're shown.
+-- `votes` maps each voter (any key, e.g. a Player) to the arena id they
+-- picked.
+
+-- Is `choice` (sent by a client, so it can be anything) a vote we accept?
+function Rules.isValidVote(choice: unknown, arenaIds: { string }, votingOpen: boolean): boolean
+	return votingOpen and typeof(choice) == "string" and table.find(arenaIds, choice :: string) ~= nil
+end
+
+-- Votes per arena. Every arena is listed (0 if nobody picked it); votes
+-- for arenas that aren't in the list are ignored.
+function Rules.countVotes(votes: { [any]: string }, arenaIds: { string }): { [string]: number }
+	local counts = {}
+	for _, id in arenaIds do
+		counts[id] = 0
+	end
+	for _, id in votes do
+		if counts[id] then
+			counts[id] += 1
+		end
+	end
+	return counts
+end
+
+-- The arena that won: the most votes; a tie (or no votes at all) is
+-- settled at random among the leaders. `roll(n)` returns a whole number
+-- from 1 to n (the game passes math.random; tests pass a fixed one).
+-- Returns nil only if there are no arenas.
+function Rules.pickArena(votes: { [any]: string }, arenaIds: { string }, roll: (number) -> number): string?
+	if #arenaIds == 0 then
+		return nil
+	end
+	local counts = Rules.countVotes(votes, arenaIds)
+	local best = -1
+	local leaders = {}
+	for _, id in arenaIds do
+		if counts[id] > best then
+			best = counts[id]
+			leaders = { id }
+		elseif counts[id] == best then
+			table.insert(leaders, id)
+		end
+	end
+	return leaders[math.clamp(roll(#leaders), 1, #leaders)]
+end
+
 return Rules
