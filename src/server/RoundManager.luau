@@ -471,7 +471,11 @@ function RoundManager.start()
 	ReplicatedStorage:SetAttribute("BossId", "")
 
 	ReplicatedStorage:SetAttribute("BossLow", false)
-	Lobby.start()
+	-- A problem building the lobby must never stop rounds from running.
+	local lobbyOk, lobbyError = pcall(Lobby.start)
+	if not lobbyOk then
+		warn("Lobby setup failed:", lobbyError)
+	end
 
 	-- Dev command: drop the boss to 10% health (tests the low alert and wins).
 	DevMode.actions.BossLow = function()
