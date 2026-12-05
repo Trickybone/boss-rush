@@ -61,6 +61,18 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
    matching the existing style: tabs, Luau types where helpful, string
    interpolation with backticks.
 
+## Review agents
+
+Two reusable agents live in `.claude/agents/`. Any session can call them
+(Agent tool, `subagent_type` = the name). They only report; they never edit.
+
+- **`luau-reviewer`:** run it on every finished task branch before asking
+  for a merge. It checks Luau and Roblox bugs and these rules, and runs the
+  build and the tests.
+- **`security-reviewer`:** run it after any change to remotes, the shop,
+  points, saving or dev mode, and before publishing. It audits what a
+  cheating client could abuse.
+
 ## Testing
 
 - **Build check (any agent):** `rojo build -o "$TEMP/check.rbxl"` must succeed.
