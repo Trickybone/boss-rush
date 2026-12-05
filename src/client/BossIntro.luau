@@ -9,13 +9,18 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
-local Bosses = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Bosses")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Bosses = Shared:WaitForChild("Bosses")
 
 local player = Players.LocalPlayer
 
 local MIN_VISIBLE = 2 -- seconds the banner stays up at least
-local MAX_VISIBLE = 12 -- safety limit if the countdown never comes
+-- Safety limit if the countdown never comes. The banner appears before the
+-- server spawns everyone (up to MaxSpawnWait), so leave room for that too.
+local MAX_VISIBLE = Config.MaxSpawnWait + Config.CountdownTime + 5
 local SHOW_TWEEN = TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local FADE_IN = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local FADE_OUT = TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
@@ -143,10 +148,12 @@ function BossIntro.start()
 		description.Visible = description.Text ~= ""
 
 		-- Only the boss sees their abilities: "Q Slam  ·  E Charge  ·  R Leap".
+		-- Keys only with a keyboard; phones use the on-screen ability buttons.
+		local showKeys = UserInputService.KeyboardEnabled
 		local parts = {}
 		if isMe and type(def.Abilities) == "table" then
 			for _, ability in def.Abilities do
-				table.insert(parts, `{ability.Key} {ability.Name}`)
+				table.insert(parts, if showKeys then `{ability.Key} {ability.Name}` else ability.Name)
 			end
 		end
 		kit.Text = table.concat(parts, "  ·  ")

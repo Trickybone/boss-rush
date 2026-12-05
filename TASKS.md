@@ -31,6 +31,11 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
   Code: arenas as Models in a `Workspace.Arenas` folder, each with its own
   `Spawns`; during intermission players vote; the round uses the winner.
   Studio: build the second arena.
+- [ ] **Boss intro** (Code) [ready for review: boss-intro]
+  During the frozen countdown, a banner shows the boss's name in its color,
+  who is playing it and a one-line `Description` (new field in each boss
+  file); the boss player also sees their Q/E/R abilities.
+  `src/client/BossIntro.luau`.
 - [ ] **Mobile check** (Studio, then You)
   Use Studio's device emulator (phone) and check that the shop, ability
   buttons, shooting and HUD all fit and work by touch. Fix overlaps.
