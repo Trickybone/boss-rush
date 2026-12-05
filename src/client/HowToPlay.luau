@@ -228,9 +228,22 @@ function HowToPlay.start()
 		end
 	end)
 
+	-- Close it when a match starts, so it doesn't cover the boss intro and
+	-- the countdown. The ? button still reopens it.
+	ReplicatedStorage:GetAttributeChangedSignal("RoundState"):Connect(function()
+		if ReplicatedStorage:GetAttribute("RoundState") == "Starting" then
+			close()
+		end
+	end)
+
 	-- First join: open it once, after a moment so the game has loaded.
 	-- It won't open by itself again this visit.
-	task.delay(2, open)
+	-- Not if a match is already starting (it would cover the boss intro).
+	task.delay(2, function()
+		if ReplicatedStorage:GetAttribute("RoundState") ~= "Starting" then
+			open()
+		end
+	end)
 end
 
 return HowToPlay
