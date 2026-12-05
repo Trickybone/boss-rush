@@ -36,7 +36,7 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
 2. **Data-driven content.** New bosses, weapons, sounds and tuning go in
    `src/shared` data files, not new code paths, wherever possible. A new boss
    is a new file in `src/shared/Bosses/` using the existing ability `Kind`s
-   (`Slam`, `Charge`, `Leap`, `Blink`, `Meteor`); add a new Kind to
+   (`Slam`, `Charge`, `Leap`, `Blink`, `Meteor`, `Summon`); add a new Kind to
    `BossAbilities.luau` only if needed.
 3. **New remotes** go in `default.project.json` under
    `ReplicatedStorage.Remotes`. Never create remotes at runtime.
@@ -91,6 +91,7 @@ name in Workspace, add it here.
 | `Spawns` (Folder) | Parts `Boss` and `Players` (characters appear 5 studs above each part's centre). A `Lobby` part here is only used if the lobby has no `Spawn`. | `RoundManager` |
 | `Lobby` (Model, optional) | `Spawn` part, `Leaderboard` part, a ProximityPrompt named `ShopPrompt`. If there is no `Lobby` model, `Lobby.luau` builds a default one at `Config.LobbyPosition`. A `Lobby` without a `Spawn` part is renamed `OldLobby` at runtime and the default one is built instead. | `Lobby` |
 | `Arena` (Model) | The fighting area. Nothing looks it up by name yet. | (none) |
+| `BossMinions` (Folder) | Made and emptied by code: the Summoner's minions. Don't put anything in the map with this name. | `BossAbilities`, `RoundManager` |
 
 ## Working alongside other sessions
 

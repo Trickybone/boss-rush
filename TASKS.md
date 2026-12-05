@@ -22,7 +22,7 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
   `src/shared/Sounds.luau` (weapons, boss abilities, hits, countdown, lobby and
   fight music, win/lose stings). Done when every entry has a working Id and a
   playtest shows no "failed to load sound" warnings.
-- [ ] **Third boss: a summoner** (Code)
+- [ ] **Third boss: a summoner** (Code) [ready for review: summoner-boss]
   New file in `src/shared/Bosses/`. Needs a new ability Kind `Summon` in
   `src/server/BossAbilities.luau` that spawns a few weak NPC minions chasing
   the nearest fighter (minions die when the round ends). Done when it shows up

@@ -393,6 +393,7 @@ local function cleanUpRound()
 	ReplicatedStorage:SetAttribute("BossId", "")
 	ReplicatedStorage:SetAttribute("BossLow", false)
 	DevMode.clearDummies()
+	BossAbilities.clearMinions() -- the Summoner's minions
 	for _, player in Players:GetPlayers() do
 		-- People already waiting in the lobby can stay where they are.
 		if player.Team ~= LobbyTeam or not Combat.aliveCharacter(player) then
