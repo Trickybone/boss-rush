@@ -88,8 +88,8 @@ name in Workspace, add it here.
 
 | Name in Workspace | What it must contain | Used by |
 |---|---|---|
-| `Spawns` (Folder) | Parts `Lobby`, `Boss`, `Players`. Characters appear 5 studs above each part's centre. | `RoundManager` |
-| `Lobby` (Model, optional) | `Spawn` part, `Leaderboard` part, a ProximityPrompt named `ShopPrompt`. If there is no `Lobby` model, `Lobby.luau` builds a default one at `Config.LobbyPosition`. | `Lobby` |
+| `Spawns` (Folder) | Parts `Boss` and `Players` (characters appear 5 studs above each part's centre). A `Lobby` part here is only used if the lobby has no `Spawn`. | `RoundManager` |
+| `Lobby` (Model, optional) | `Spawn` part, `Leaderboard` part, a ProximityPrompt named `ShopPrompt`. If there is no `Lobby` model, `Lobby.luau` builds a default one at `Config.LobbyPosition`. A `Lobby` without a `Spawn` part is renamed `OldLobby` at runtime and the default one is built instead. | `Lobby` |
 | `Arena` (Model) | The fighting area. Nothing looks it up by name yet. | (none) |
 
 ## Working alongside other sessions
