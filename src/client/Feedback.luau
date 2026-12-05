@@ -123,18 +123,20 @@ function Feedback.start()
 	-- On computers the feed sits top-right, beside the status bar. On
 	-- narrower screens (tablets, phones) the status bar reaches that corner,
 	-- so the feed moves below it and the boss bar, and keeps fewer entries
-	-- on phones so it stays above Roblox's jump button.
+	-- on phones so it stays above the boss intro and points summary.
 	local maxEntries = 5
 	local entryHeight = 26
 	local entryTextSize = 14
 	Responsive.onResize(function(screen)
+		local small = screen.Y < Responsive.SMALL_HEIGHT
 		if screen.X < 1200 then
+			-- Below the status bar, boss bar and DEV MODE label (they end at
+			-- 106), and on phones also below the one-line announcement.
 			local inset = GuiService:GetGuiInset()
-			feed.Position = UDim2.new(1, -12, 0, inset.Y + 112)
+			feed.Position = UDim2.new(1, -12, 0, inset.Y + (if small then 140 else 112))
 		else
 			feed.Position = UDim2.new(1, -12, 0, 60)
 		end
-		local small = screen.Y < Responsive.SMALL_HEIGHT
 		maxEntries = if small then 2 else 5
 		entryHeight = if small then 22 else 26
 		entryTextSize = if small then 12 else 14

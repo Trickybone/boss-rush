@@ -84,7 +84,7 @@ function Loadout.start()
 
 	-- Opens the menu.
 	local openButton = Instance.new("TextButton")
-	if UserInputService.TouchEnabled then
+	if Responsive.touchOnly() then
 		-- Phones and tablets have Roblox's thumbstick in the bottom-left
 		-- corner, so the button joins the gear, ? and DEV buttons on the
 		-- left edge instead, just below DEV. Narrow enough not to sit under
@@ -330,6 +330,11 @@ function Loadout.start()
 	local summary = Instance.new("Frame")
 	summary.AnchorPoint = Vector2.new(0.5, 0)
 	summary.Position = UDim2.new(0.5, 0, 0.42, 0)
+	-- Lower on phones in landscape, clear of the announcement and kill feed.
+	Responsive.onResize(function(screen)
+		local y = if screen.Y < Responsive.SMALL_HEIGHT then 0.6 else 0.42
+		summary.Position = UDim2.new(0.5, 0, y, 0)
+	end)
 	summary.Size = UDim2.new(0, 360, 0, 100)
 	summary.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
 	summary.Visible = false

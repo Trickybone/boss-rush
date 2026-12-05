@@ -19,9 +19,10 @@ function Responsive.touchOnly(): boolean
 	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 end
 
--- A button height: unchanged on computers, at least TAP on touch screens.
+-- A button height: unchanged on computers (touchscreen laptops included),
+-- at least TAP on phones and tablets.
 function Responsive.tapSize(height: number): number
-	return if UserInputService.TouchEnabled then math.max(height, Responsive.TAP) else height
+	return if Responsive.touchOnly() then math.max(height, Responsive.TAP) else height
 end
 
 function Responsive.viewport(): Vector2

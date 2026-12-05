@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Bosses = Shared:WaitForChild("Bosses")
+local Responsive = require(script.Parent.Responsive)
 
 local player = Players.LocalPlayer
 
@@ -72,6 +73,12 @@ function BossIntro.start()
 	banner.AnchorPoint = Vector2.new(0.5, 0)
 	banner.Position = UDim2.new(0.5, 0, 0.42, 0)
 	banner.Size = UDim2.new(0.9, 0, 0.3, 0)
+	-- On a phone in landscape the announcement and kill feed sit lower
+	-- (see HUD.luau, Feedback.luau), so the banner moves down to stay clear.
+	Responsive.onResize(function(screen)
+		local y = if screen.Y < Responsive.SMALL_HEIGHT then 0.6 else 0.42
+		banner.Position = UDim2.new(0.5, 0, y, 0)
+	end)
 	banner.BackgroundColor3 = Color3.new(0, 0, 0)
 	banner.BackgroundTransparency = 0.35
 	banner.GroupTransparency = 1

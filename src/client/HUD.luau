@@ -140,15 +140,18 @@ function HUD.start()
 	announcementTextLimit.Parent = announcement
 
 	-- On a phone in landscape, 30% down the screen would cover the boss
-	-- bar, so put announcements just below the status bar, boss bar and
-	-- DEV MODE label instead (they end 106 points from the top). Narrower
-	-- there, so it mostly stays clear of the kill feed on the right.
+	-- bar, so announcements go on one line just below the status bar, boss
+	-- bar and DEV MODE label (they end 106 points from the top). The kill
+	-- feed goes below that line, and the boss intro and points summary
+	-- below the feed, so none of them overlap.
 	Responsive.onResize(function(screen)
 		if screen.Y < Responsive.SMALL_HEIGHT then
 			announcement.AnchorPoint = Vector2.new(0.5, 0)
-			announcement.Position = UDim2.new(0.5, 0, 0, 112)
-			announcement.Size = UDim2.new(0.6, 0, 0, 50)
+			announcement.Position = UDim2.new(0.5, 0, 0, 108)
+			announcement.Size = UDim2.new(0.7, 0, 0, 26)
+			announcementTextLimit.MinTextSize = 10
 		else
+			announcementTextLimit.MinTextSize = 16
 			announcement.AnchorPoint = Vector2.new(0.5, 0.5)
 			announcement.Position = UDim2.new(0.5, 0, 0.3, 0)
 			announcement.Size = UDim2.new(0.9, 0, 0, 60)
