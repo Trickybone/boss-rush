@@ -1,0 +1,8 @@
+-- Client entry point. The other files in src/client are ModuleScripts
+-- parented under this LocalScript.
+
+require(script.HUD).start()
+require(script.WeaponInput).start()
+require(script.Spectate).start()
+require(script.Movement).start()
+require(script.BossControls).start()

@@ -1,0 +1,268 @@
+-- Server-side combat. Clients only say "I used tool X, aiming at point Y";
+-- the server checks cooldowns, does the actual hit detection and applies
+-- damage, so exploiters can't just send "deal 1000 damage".
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local Effects = require(script.Parent.Effects)
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+
+local Combat = {}
+
+-- Set by the round manager.
+Combat.enabled = false -- damage only happens during an active round
+Combat.bossPlayer = nil :: Player?
+Combat.bossDef = nil :: any
+-- Set by BossAbilities: the boss can't attack until this os.clock() time.
+Combat.bossBusyUntil = 0
+
+local lastFired: { [Player]: { [string]: number } } = {}
+
+-- Returns character, humanoid, root part if the player is alive, else nil.
+function Combat.aliveCharacter(player: Player)
+	local character = player.Character
+	if not character then
+		return nil
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if humanoid and root and humanoid.Health > 0 then
+		return character, humanoid, root
+	end
+	return nil
+end
+
+-- True for a real, finite Vector3 (rejects junk sent by exploiters).
+function Combat.isPosition(value: unknown): boolean
+	if typeof(value) ~= "Vector3" then
+		return false
+	end
+	local magnitude = (value :: Vector3).Magnitude
+	return magnitude == magnitude and magnitude < 1e6
+end
+
+function Combat.makeTool(name: string, tip: string): Tool
+	local tool = Instance.new("Tool")
+	tool.Name = name
+	tool.ToolTip = tip
+	tool.RequiresHandle = false
+	tool.CanBeDropped = false
+	return tool
+end
+
+local function humanoidFromPart(part: Instance): Humanoid?
+	local model = part:FindFirstAncestorOfClass("Model")
+	while model do
+		local humanoid = model:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			return humanoid
+		end
+		model = model:FindFirstAncestorOfClass("Model")
+	end
+	return nil
+end
+
+-- Deals damage if the attacker is allowed to hurt this humanoid.
+-- Returns true if damage was dealt.
+function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): boolean
+	if not Combat.enabled or humanoid.Health <= 0 then
+		return false
+	end
+	local victim = Players:GetPlayerFromCharacter(humanoid.Parent)
+	-- No friendly fire, no hurting yourself, no hurting non-players.
+	if victim == nil or victim == attacker or victim.Team == attacker.Team then
+		return false
+	end
+	humanoid:TakeDamage(amount)
+	return true
+end
+
+-- Launches a player's character. Characters are physically controlled by
+-- their own player's device, so the server asks that device to do it.
+-- `hold` keeps the sideways speed for that many seconds.
+function Combat.push(humanoid: Humanoid, velocity: Vector3, hold: number?)
+	local player = Players:GetPlayerFromCharacter(humanoid.Parent)
+	if player then
+		Remotes.ApplyVelocity:FireClient(player, velocity, hold or 0.25)
+	end
+end
+
+-- Every living humanoid with a part inside the sphere, once each.
+function Combat.humanoidsInRadius(center: Vector3, radius: number, exclude: Instance?): { Humanoid }
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = if exclude then { exclude } else {}
+
+	local found: { [Humanoid]: boolean } = {}
+	local list = {}
+	for _, part in workspace:GetPartBoundsInRadius(center, radius, params) do
+		local humanoid = humanoidFromPart(part)
+		if humanoid and humanoid.Health > 0 and not found[humanoid] then
+			found[humanoid] = true
+			table.insert(list, humanoid)
+		end
+	end
+	return list
+end
+
+-- Damages everyone the attacker can hurt within `radius` and knocks them
+-- away from the center.
+function Combat.blast(attacker: Player, center: Vector3, radius: number, damage: number, knockback: number?, lift: number?)
+	for _, humanoid in Combat.humanoidsInRadius(center, radius, attacker.Character) do
+		if Combat.damage(attacker, humanoid, damage) and knockback and knockback > 0 then
+			local root = humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart")
+			if root then
+				local away = root.Position - center
+				away = Vector3.new(away.X, 0, away.Z)
+				local direction = if away.Magnitude > 0.1 then away.Unit else Vector3.zero
+				Combat.push(humanoid, direction * knockback + Vector3.new(0, lift or 0, 0))
+			end
+		end
+	end
+end
+
+local function fireHitscan(player: Player, character: Model, def, target: Vector3)
+	local head = character:FindFirstChild("Head")
+	if not (head and head:IsA("BasePart")) then
+		return
+	end
+	local origin = head.Position
+	local offset = target - origin
+	if offset.Magnitude < 0.1 then
+		return
+	end
+	local direction = offset.Unit * def.Range
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character }
+	local result = workspace:Raycast(origin, direction, params)
+
+	local hitPosition = if result then result.Position else origin + direction
+	if result then
+		local humanoid = humanoidFromPart(result.Instance)
+		if humanoid then
+			Combat.damage(player, humanoid, def.Damage)
+		end
+	end
+
+	-- Tracer so everyone can see the shot.
+	local length = (hitPosition - origin).Magnitude
+	local tracer = Effects.part(def.TracerColor, 0.06)
+	tracer.Size = Vector3.new(0.15, 0.15, length)
+	tracer.CFrame = CFrame.lookAt(origin, hitPosition) * CFrame.new(0, 0, -length / 2)
+	tracer.Parent = workspace
+end
+
+local function fireMelee(player: Player, character: Model, root: BasePart, def)
+	local center = root.Position + root.CFrame.LookVector * def.Reach
+	for _, humanoid in Combat.humanoidsInRadius(center, def.Radius, character) do
+		Combat.damage(player, humanoid, def.Damage)
+	end
+	Effects.burst(center, def.Radius, if Combat.bossDef then Combat.bossDef.Color else Color3.new(1, 0, 0))
+end
+
+-- A ball that flies in a straight line and explodes on the first thing it hits.
+local function fireProjectile(player: Player, character: Model, root: BasePart, def, target: Vector3)
+	local origin = root.Position + Vector3.new(0, 1.5, 0)
+	local offset = target - origin
+	if offset.Magnitude < 0.1 then
+		return
+	end
+	local direction = offset.Unit
+
+	local ball = Effects.part(def.Color)
+	ball.Shape = Enum.PartType.Ball
+	ball.Size = Vector3.one * def.Size
+	ball.Position = origin
+	ball.Parent = workspace
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character, ball }
+
+	task.spawn(function()
+		local position = origin
+		local travelled = 0
+		while travelled < def.Range do
+			local dt = RunService.Heartbeat:Wait()
+			local step = direction * def.Speed * dt
+			local result = workspace:Raycast(position, step, params)
+			if result then
+				position = result.Position
+				break
+			end
+			position += step
+			travelled += step.Magnitude
+			ball.Position = position
+		end
+		ball:Destroy()
+		Effects.burst(position, def.Radius, def.Color)
+		Combat.blast(player, position, def.Radius, def.Damage, def.Knockback, 15)
+	end)
+end
+
+local function onFireWeapon(player: Player, weaponName: unknown, target: unknown)
+	if not Combat.enabled or typeof(weaponName) ~= "string" then
+		return
+	end
+	local character, _, root = Combat.aliveCharacter(player)
+	if not character then
+		return
+	end
+
+	-- The tool must actually be equipped.
+	local tool = character:FindFirstChild(weaponName)
+	if not (tool and tool:IsA("Tool")) then
+		return
+	end
+
+	local def
+	if player == Combat.bossPlayer then
+		if os.clock() < Combat.bossBusyUntil then
+			return -- mid-ability
+		end
+		if Combat.bossDef and weaponName == Combat.bossDef.Attack.Name then
+			def = Combat.bossDef.Attack
+		end
+	else
+		def = Weapons[weaponName]
+	end
+	if not def then
+		return
+	end
+
+	-- Cooldown, with a little slack for network jitter.
+	local now = os.clock()
+	local times = lastFired[player]
+	if not times then
+		times = {}
+		lastFired[player] = times
+	end
+	if now - (times[weaponName] or 0) < def.Cooldown * 0.9 then
+		return
+	end
+	times[weaponName] = now
+
+	if def.Kind == "Melee" then
+		fireMelee(player, character, root, def)
+	elseif Combat.isPosition(target) then
+		if def.Kind == "Hitscan" then
+			fireHitscan(player, character, def, target :: Vector3)
+		elseif def.Kind == "Projectile" then
+			fireProjectile(player, character, root, def, target :: Vector3)
+		end
+	end
+end
+
+function Combat.start()
+	Remotes.FireWeapon.OnServerEvent:Connect(onFireWeapon)
+	Players.PlayerRemoving:Connect(function(player)
+		lastFired[player] = nil
+	end)
+end
+
+return Combat

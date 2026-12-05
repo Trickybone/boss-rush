@@ -1,0 +1,2 @@
+-- Replaces Roblox's default "Health" script so characters don't regenerate.
+-- Without this, a boss heals 1% of its max health every second.

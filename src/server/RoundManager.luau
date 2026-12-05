@@ -1,0 +1,322 @@
+-- The round loop: Waiting -> Intermission -> Starting -> Active -> Ended -> ...
+--
+-- Round state is published as attributes on ReplicatedStorage so every
+-- client can read it:
+--   RoundState    "Waiting" | "Intermission" | "Starting" | "Active" | "Ended"
+--   TimeLeft      seconds left in the current countdown
+--   PlayersNeeded Config.MinPlayers
+--   BossUserId    UserId of this round's boss (0 when there is none)
+--   BossName      the boss's DisplayName
+--   BossId        name of the boss's module in Shared.Bosses
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Teams = game:GetService("Teams")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Combat = require(script.Parent.Combat)
+local BossAbilities = require(script.Parent.BossAbilities)
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+
+local RoundManager = {}
+
+-- Every ModuleScript in Shared/Bosses is a boss definition. Its name is
+-- the boss's id (published as the BossId attribute for the client).
+local bossDefs = {}
+for _, module in Shared.Bosses:GetChildren() do
+	if module:IsA("ModuleScript") then
+		table.insert(bossDefs, { id = module.Name, def = require(module) })
+	end
+end
+assert(#bossDefs > 0, "No boss definitions found in ReplicatedStorage.Shared.Bosses")
+
+local function makeTeam(name: string, color: string): Team
+	local team = Teams:FindFirstChild(name) or Instance.new("Team")
+	team.Name = name
+	team.TeamColor = BrickColor.new(color)
+	team.AutoAssignable = false
+	team.Parent = Teams
+	return team :: Team
+end
+
+local LobbyTeam = makeTeam("Lobby", "Medium stone grey")
+local FighterTeam = makeTeam("Players", "Bright blue")
+local BossTeam = makeTeam("Boss", "Really red")
+
+local function getState(): string
+	return ReplicatedStorage:GetAttribute("RoundState")
+end
+
+local function setState(state: string)
+	ReplicatedStorage:SetAttribute("RoundState", state)
+end
+
+local function setTimeLeft(seconds: number)
+	ReplicatedStorage:SetAttribute("TimeLeft", math.max(0, math.ceil(seconds)))
+end
+
+local function announce(text: string)
+	Remotes.Announce:FireAllClients(text)
+end
+
+local function spawnPosition(kind: string): Vector3
+	local folder = workspace:FindFirstChild("Spawns")
+	local part = folder and folder:FindFirstChild(kind)
+	if part and part:IsA("BasePart") then
+		return part.Position
+	end
+	return Config.SpawnFallbacks[kind]
+end
+
+-- Respawns the player and moves them to a spawn. Yields. Returns the new
+-- character, or nil if the player left while loading.
+local function spawnAt(player: Player, kind: string, spread: number, height: number?): Model?
+	player:LoadCharacter()
+	local character = player.Character
+	if not (player.Parent and character) then
+		return nil
+	end
+	local offset = Vector3.new((math.random() - 0.5) * spread, height or 5, (math.random() - 0.5) * spread)
+	character:PivotTo(CFrame.new(spawnPosition(kind) + offset))
+	return character
+end
+
+local function spawnInLobby(player: Player)
+	player.Team = LobbyTeam
+	spawnAt(player, "Lobby", Config.PlayerSpawnSpread)
+end
+
+local function setUpBoss(player: Player, def, fighterCount: number): boolean
+	player.Team = BossTeam
+	local character = spawnAt(player, "Boss", 0)
+	if not character then
+		return false
+	end
+	character:ScaleTo(def.Scale)
+	character:PivotTo(CFrame.new(spawnPosition("Boss") + Vector3.new(0, 5 * def.Scale, 0)))
+
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then
+		return false
+	end
+	local maxHealth = def.BaseHealth + def.HealthPerPlayer * fighterCount
+	humanoid.MaxHealth = maxHealth
+	humanoid.Health = maxHealth
+	humanoid.WalkSpeed = def.WalkSpeed
+
+	local highlight = Instance.new("Highlight")
+	highlight.FillColor = def.Color
+	highlight.FillTransparency = 0.6
+	highlight.OutlineColor = def.Color
+	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+	highlight.Parent = character
+
+	BossAbilities.reset(player, def)
+	local tool = Combat.makeTool(def.Attack.Name, def.Attack.Tip or "")
+	tool.Parent = player.Backpack
+	humanoid:EquipTool(tool)
+	return true
+end
+
+local function setUpFighter(player: Player)
+	player.Team = FighterTeam
+	local character = spawnAt(player, "Players", Config.PlayerSpawnSpread)
+	if not character then
+		return
+	end
+	local tool = Combat.makeTool("Blaster", "Click or hold to shoot")
+	tool.Parent = player.Backpack
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid:EquipTool(tool)
+	end
+end
+
+local lastBoss: Player? = nil
+
+local function pickBoss(candidates: { Player }): Player
+	-- Avoid giving the same person the boss twice in a row.
+	local pool = {}
+	for _, player in candidates do
+		if player ~= lastBoss then
+			table.insert(pool, player)
+		end
+	end
+	if #pool == 0 then
+		pool = candidates
+	end
+	return pool[math.random(1, #pool)]
+end
+
+local function countAliveFighters(fighters: { Player }): number
+	local alive = 0
+	for _, player in fighters do
+		if player.Parent and player.Team == FighterTeam and Combat.aliveCharacter(player) then
+			alive += 1
+		end
+	end
+	return alive
+end
+
+local function runRound()
+	local participants = Players:GetPlayers()
+	if #participants < Config.MinPlayers then
+		return
+	end
+
+	local boss = pickBoss(participants)
+	local chosen = bossDefs[math.random(1, #bossDefs)]
+	local def = chosen.def
+	local fighters = {}
+	for _, player in participants do
+		if player ~= boss then
+			table.insert(fighters, player)
+		end
+	end
+
+	setState("Starting")
+	Combat.bossPlayer = boss
+	Combat.bossDef = def
+	ReplicatedStorage:SetAttribute("BossUserId", boss.UserId)
+	ReplicatedStorage:SetAttribute("BossName", def.DisplayName)
+	ReplicatedStorage:SetAttribute("BossId", chosen.id)
+
+	if not setUpBoss(boss, def, #fighters) then
+		announce("The boss left. Restarting...")
+		return
+	end
+
+	-- Spawn fighters in parallel and wait until they've all loaded.
+	local pending = #fighters
+	for _, player in fighters do
+		task.spawn(function()
+			setUpFighter(player)
+			pending -= 1
+		end)
+	end
+	local waitUntil = os.clock() + Config.MaxSpawnWait
+	while pending > 0 and os.clock() < waitUntil do
+		task.wait(0.1)
+	end
+
+	announce(`{boss.DisplayName} is {def.DisplayName}! Take them down!`)
+	setState("Active")
+	Combat.enabled = true
+
+	local deadline = os.clock() + Config.RoundTime
+	local result
+	while true do
+		task.wait(0.2)
+		setTimeLeft(deadline - os.clock())
+		local bossAlive = boss.Parent ~= nil and Combat.aliveCharacter(boss) ~= nil
+		if not bossAlive then
+			result = "PlayersWin"
+			break
+		elseif countAliveFighters(fighters) == 0 then
+			result = "BossWins"
+			break
+		elseif os.clock() >= deadline then
+			result = "TimeUp"
+			break
+		end
+	end
+
+	Combat.enabled = false
+	setState("Ended")
+	if result == "PlayersWin" then
+		announce(`Players win! {def.DisplayName} has fallen.`)
+	elseif result == "BossWins" then
+		announce(`{def.DisplayName} wins!`)
+	else
+		announce(`Time's up! {def.DisplayName} wins!`)
+	end
+	lastBoss = boss
+	task.wait(Config.EndScreenTime)
+end
+
+local function cleanUpRound()
+	Combat.enabled = false
+	Combat.bossPlayer = nil
+	Combat.bossDef = nil
+	ReplicatedStorage:SetAttribute("BossUserId", 0)
+	ReplicatedStorage:SetAttribute("BossName", "")
+	ReplicatedStorage:SetAttribute("BossId", "")
+	for _, player in Players:GetPlayers() do
+		task.spawn(spawnInLobby, player)
+	end
+end
+
+local function onPlayerAdded(player: Player)
+	player.Team = LobbyTeam
+
+	player.CharacterAdded:Connect(function(character)
+		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+		humanoid.Died:Connect(function()
+			-- During a round the dead stay dead (and spectate). Otherwise
+			-- respawn them in the lobby.
+			if getState() == "Active" then
+				return
+			end
+			task.wait(Config.LobbyRespawnTime)
+			local state = getState()
+			if player.Parent and player.Character == character and state ~= "Active" and state ~= "Starting" then
+				spawnInLobby(player)
+			end
+		end)
+	end)
+
+	-- Players who join mid-round wait (spectating) until the next one.
+	local state = getState()
+	if state ~= "Active" and state ~= "Starting" then
+		spawnInLobby(player)
+	end
+end
+
+local function loop()
+	while true do
+		if #Players:GetPlayers() < Config.MinPlayers then
+			setState("Waiting")
+			repeat
+				task.wait(1)
+			until #Players:GetPlayers() >= Config.MinPlayers
+		end
+
+		setState("Intermission")
+		local enoughPlayers = true
+		for secondsLeft = Config.IntermissionTime, 1, -1 do
+			setTimeLeft(secondsLeft)
+			task.wait(1)
+			if #Players:GetPlayers() < Config.MinPlayers then
+				enoughPlayers = false
+				break
+			end
+		end
+
+		if enoughPlayers then
+			local ok, err = pcall(runRound)
+			if not ok then
+				warn("Round crashed:", err)
+			end
+			cleanUpRound()
+		end
+	end
+end
+
+function RoundManager.start()
+	Players.CharacterAutoLoads = false -- the round manager decides who spawns
+	ReplicatedStorage:SetAttribute("RoundState", "Waiting")
+	ReplicatedStorage:SetAttribute("PlayersNeeded", Config.MinPlayers)
+	ReplicatedStorage:SetAttribute("BossUserId", 0)
+	ReplicatedStorage:SetAttribute("BossName", "")
+	ReplicatedStorage:SetAttribute("BossId", "")
+
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+
+	task.spawn(loop)
+end
+
+return RoundManager
