@@ -37,7 +37,13 @@
         },
         "DevCommand": {
           "$className": "RemoteFunction"
+        },
+        "VoteArena": {
+          "$className": "RemoteEvent"
         }
+      },
+      "ArenaVote": {
+        "$className": "Folder"
       }
     },
     "ServerScriptService": {

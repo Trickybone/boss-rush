@@ -228,3 +228,64 @@ test("rejects things that aren't a Vector3", function()
 		expect.falsy(Rules.isPosition(value), tostring(value))
 	end
 end)
+
+testkit.group("arena vote")
+
+local ARENAS = { "Castle", "Volcano", "Ruins" }
+
+-- A fake dice roll that always picks the given position, and records
+-- how many options it was offered.
+local function fixedRoll(pick: number)
+	local offered = { n = 0 }
+	return function(n: number): number
+		offered.n = n
+		return pick
+	end, offered
+end
+
+test("isValidVote accepts an arena name while voting is open", function()
+	expect.truthy(Rules.isValidVote("Volcano", ARENAS, true))
+end)
+
+test("isValidVote rejects votes outside the vote or for unknown arenas", function()
+	expect.falsy(Rules.isValidVote("Volcano", ARENAS, false), "voting closed")
+	expect.falsy(Rules.isValidVote(nil, ARENAS, true), "nil")
+	for _, choice in { "Moon", "", 1, {}, true, "castle" } do
+		expect.falsy(Rules.isValidVote(choice, ARENAS, true), tostring(choice))
+	end
+end)
+
+test("countVotes lists every arena and ignores unknown ones", function()
+	local votes = { a = "Castle", b = "Castle", c = "Ruins", d = "Moon" }
+	expect.equal(Rules.countVotes(votes, ARENAS), { Castle = 2, Volcano = 0, Ruins = 1 })
+end)
+
+test("the arena with the most votes wins, without rolling", function()
+	local roll, offered = fixedRoll(1)
+	local votes = { a = "Ruins", b = "Ruins", c = "Castle" }
+	expect.equal(Rules.pickArena(votes, ARENAS, roll), "Ruins")
+	expect.equal(offered.n, 1, "options offered to the roll")
+end)
+
+test("a tie is random among the tied arenas only", function()
+	local votes = { a = "Volcano", b = "Ruins", c = "Volcano", d = "Ruins" }
+	local roll, offered = fixedRoll(1)
+	expect.equal(Rules.pickArena(votes, ARENAS, roll), "Volcano")
+	expect.equal(offered.n, 2, "options offered to the roll")
+	expect.equal(Rules.pickArena(votes, ARENAS, (fixedRoll(2))), "Ruins")
+end)
+
+test("no votes is random among all arenas", function()
+	local roll, offered = fixedRoll(3)
+	expect.equal(Rules.pickArena({}, ARENAS, roll), "Ruins")
+	expect.equal(offered.n, 3, "options offered to the roll")
+end)
+
+test("votes for removed arenas don't count", function()
+	expect.equal(Rules.pickArena({ a = "Moon", b = "Moon", c = "Castle" }, ARENAS, (fixedRoll(1))), "Castle")
+end)
+
+test("one arena always wins; no arenas gives nil", function()
+	expect.equal(Rules.pickArena({}, { "Castle" }, (fixedRoll(1))), "Castle")
+	expect.equal(Rules.pickArena({ a = "Castle" }, {}, (fixedRoll(1))), nil)
+end)
