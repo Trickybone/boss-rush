@@ -122,6 +122,9 @@ end
 for file, boss in Bosses do
 	test(file, function()
 		expect.type(boss.DisplayName, "string", `{file}.DisplayName`)
+		-- One short line shown in the boss intro banner (client BossIntro.luau).
+		expect.type(boss.Description, "string", `{file}.Description`)
+		expect.truthy(string.match(boss.Description, "%S"), `{file}.Description is not empty`)
 		expect.positive(boss.Scale, `{file}.Scale`)
 		expect.positive(boss.BaseHealth, `{file}.BaseHealth`)
 		expect.type(boss.HealthPerPlayer, "number", `{file}.HealthPerPlayer`)

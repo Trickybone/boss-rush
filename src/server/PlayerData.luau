@@ -49,6 +49,10 @@ end
 local studioUnlockAll = Config.StudioUnlockAll and RunService:IsStudio()
 
 local sessions: { [Player]: Session } = {}
+-- When each player last changed their equipped weapon. Every change is
+-- sent to all clients (an attribute), so spamming it is rate limited.
+local lastEquipAt: { [Player]: number } = {}
+local EQUIP_COOLDOWN = 0.25
 
 -- The pure rules (default data, sanitising, shop checks) live in
 -- Shared/Rules.luau so the automated tests can check them.
@@ -118,11 +122,19 @@ local function save(player: Player)
 		return
 	end
 	local dataStore = store :: DataStore
-	local ok, err = pcall(function()
-		dataStore:SetAsync(storeKey(player), session.data, { player.UserId })
-	end)
-	if not ok then
-		warn(`Failed to save data for {player.Name}:`, err)
+	-- DataStores sometimes fail for a moment: try a few times before
+	-- giving up, so a hiccup when someone leaves doesn't lose their points.
+	for attempt = 1, 3 do
+		local ok, err = pcall(function()
+			dataStore:SetAsync(storeKey(player), session.data, { player.UserId })
+		end)
+		if ok then
+			return
+		end
+		warn(`Failed to save data for {player.Name} (attempt {attempt}):`, err)
+		if attempt < 3 then
+			task.wait(1)
+		end
 	end
 end
 
@@ -218,6 +230,12 @@ local function onEquipWeapon(player: Player, name: unknown)
 	if not session or typeof(name) ~= "string" or not PlayerData.canUse(player, name) then
 		return
 	end
+	if session.data.Equipped == name then
+		return -- already equipped: nothing to send
+	end
+	if not Rules.throttle(lastEquipAt, player, os.clock(), EQUIP_COOLDOWN) then
+		return
+	end
 	session.data.Equipped = name
 	publish(player)
 end
@@ -231,6 +249,7 @@ function PlayerData.start()
 	Players.PlayerRemoving:Connect(function(player)
 		save(player)
 		sessions[player] = nil
+		lastEquipAt[player] = nil
 	end)
 
 	-- When the server shuts down, save everyone before it closes.

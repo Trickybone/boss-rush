@@ -21,6 +21,9 @@ local function loopTrack(name: string): Sound?
 	if sound then
 		sound.Looped = true
 		sound.Volume = 0
+		-- The Music volume setting scales this group, so it applies at once,
+		-- even in the middle of a fade.
+		sound.SoundGroup = SoundPlayer.musicGroup
 		tracks[name] = sound
 	end
 	return sound

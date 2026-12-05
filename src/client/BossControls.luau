@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Bosses = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Bosses")
 local UseAbility = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("UseAbility")
+local Responsive = require(script.Parent.Responsive)
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -19,9 +20,35 @@ type Slot = { ability: any, overlay: TextLabel, button: TextButton }
 local currentBossId: string? = nil
 local slots: { Slot } = {}
 local bar: Frame
+local layout: UIListLayout
+-- Which layout the buttons have now ("" = not set yet), so it's only
+-- changed when the device or screen size changes.
+local layoutKey = ""
+
+-- Where the boss is aiming. With a mouse, that's the cursor. On a touch
+-- screen the finger is on the ability button, so mouse.Hit would point at
+-- whatever is behind the button; aim where the camera looks instead (the
+-- server keeps every ability within its range).
+local function aimPoint(): Vector3
+	local camera = workspace.CurrentCamera
+	if UserInputService:GetLastInputType() ~= Enum.UserInputType.Touch or not camera then
+		return mouse.Hit.Position
+	end
+	local ray = camera:ViewportPointToRay(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = if player.Character then { player.Character } else {}
+	local result = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+	return if result then result.Position else ray.Origin + ray.Direction * 500
+end
 
 local function use(ability)
-	UseAbility:FireServer(ability.Name, mouse.Hit.Position)
+	UseAbility:FireServer(ability.Name, aimPoint())
+end
+
+-- "Slam" above "[Q]" with a keyboard, just "Slam" on phones and tablets.
+local function buttonText(ability): string
+	return if Responsive.touchOnly() then ability.Name else `{ability.Name}\n[{ability.Key}]`
 end
 
 local function cooldownLeft(ability): number
@@ -63,7 +90,13 @@ local function buildBar(def)
 		button.TextColor3 = Color3.new(1, 1, 1)
 		button.TextSize = 16
 		button.TextWrapped = true
-		button.Text = `{ability.Name}\n[{ability.Key}]`
+		button.Text = buttonText(ability)
+		-- Only used on touch screens, where the buttons are smaller and the
+		-- text shrinks to fit (TextScaled is switched on by applyLayout).
+		local textLimit = Instance.new("UITextSizeConstraint")
+		textLimit.MaxTextSize = 16
+		textLimit.MinTextSize = 8
+		textLimit.Parent = button
 		local corner = Instance.new("UICorner")
 		corner.CornerRadius = UDim.new(0, 10)
 		corner.Parent = button
@@ -85,15 +118,62 @@ local function buildBar(def)
 		button.Activated:Connect(function()
 			use(ability)
 		end)
+		-- Hovering shows what the ability does. Not on touch screens: a tap
+		-- counts as hovering, and the description would stay stuck there.
 		button.MouseEnter:Connect(function()
-			button.Text = ability.Description or ability.Name
+			if not Responsive.touchOnly() then
+				button.Text = ability.Description or ability.Name
+			end
 		end)
 		button.MouseLeave:Connect(function()
-			button.Text = `{ability.Name}\n[{ability.Key}]`
+			button.Text = buttonText(ability)
 		end)
 
 		button.Parent = bar
 		table.insert(slots, { ability = ability, overlay = overlay, button = button })
+	end
+	layoutKey = "" -- new buttons: size them in the next applyLayout
+end
+
+-- Computers: a centred row above the tool hotbar. Phones and tablets: a
+-- row just left of Roblox's jump button, where the right thumb is, so the
+-- buttons don't cover the boss and the view in the middle of the screen.
+local function applyLayout()
+	local touch = Responsive.touchOnly()
+	local screen = Responsive.viewport()
+	-- Roblox's jump button is smaller on phones (shortest side 500 or less).
+	local phone = math.min(screen.X, screen.Y) <= 500
+	local key = `{touch} {phone}`
+	if key == layoutKey then
+		return
+	end
+	layoutKey = key
+
+	local buttonSize: Vector2
+	if not touch then
+		buttonSize = Vector2.new(96, 76)
+		bar.AnchorPoint = Vector2.new(0.5, 1)
+		bar.Position = UDim2.new(0.5, 0, 1, -90) -- above the tool hotbar
+		layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		layout.Padding = UDim.new(0, 12)
+	else
+		-- The jump button's size, its distance from the right edge and its
+		-- top's distance from the bottom edge (Roblox's TouchGui values).
+		-- Our row ends 10 points left of it, bottoms lined up.
+		local jumpSize = if phone then 70 else 120
+		local jumpRight = if phone then 95 else 170
+		local jumpTop = if phone then 90 else 210
+		buttonSize = if phone then Vector2.new(60, 52) else Vector2.new(80, 64)
+		bar.AnchorPoint = Vector2.new(1, 1)
+		bar.Position = UDim2.new(1, -(jumpRight + 10), 1, -(jumpTop - jumpSize))
+		layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+		layout.Padding = UDim.new(0, 8)
+	end
+	bar.Size = UDim2.new(0, 330, 0, buttonSize.Y)
+	for _, slot in slots do
+		slot.button.Size = UDim2.new(0, buttonSize.X, 0, buttonSize.Y)
+		slot.button.TextScaled = touch
+		slot.button.Text = buttonText(slot.ability)
 	end
 end
 
@@ -106,6 +186,7 @@ local function refresh()
 		end
 	end
 	bar.Visible = id ~= nil
+	applyLayout()
 
 	for _, slot in slots do
 		local left = cooldownLeft(slot.ability)
@@ -120,18 +201,13 @@ function BossControls.start()
 	gui.ResetOnSpawn = false
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	bar = Instance.new("Frame")
-	bar.AnchorPoint = Vector2.new(0.5, 1)
-	bar.Position = UDim2.new(0.5, 0, 1, -90) -- above the tool hotbar
-	bar.Size = UDim2.new(0, 330, 0, 76)
+	bar = Instance.new("Frame") -- placed and sized by applyLayout
 	bar.BackgroundTransparency = 1
 	bar.Visible = false
 	bar.Parent = gui
 
-	local layout = Instance.new("UIListLayout")
+	layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	layout.Padding = UDim.new(0, 12)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = bar
 

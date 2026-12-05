@@ -6,7 +6,10 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local GuiService = game:GetService("GuiService")
+
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local Responsive = require(script.Parent.Responsive)
 local VoteFolder = ReplicatedStorage:WaitForChild("ArenaVote")
 
 local player = Players.LocalPlayer
@@ -119,8 +122,24 @@ function ArenaVote.start()
 	panel.AutomaticSize = Enum.AutomaticSize.X
 	panel.BackgroundColor3 = Color3.new(0, 0, 0)
 	panel.BackgroundTransparency = 0.35
+	panel.Active = true -- taps between the cards don't fire your weapon
 	corner(panel, 10)
 	panel.Parent = gui
+
+	-- Shrinks the whole vote screen (never grows it) when it wouldn't fit:
+	-- too many cards for a narrow screen, or a phone too short for it to
+	-- fit between the status bar and the bottom margin.
+	local fit = Instance.new("UIScale")
+	fit.Parent = panel
+	local function updateScale()
+		local screen = Responsive.viewport()
+		local count = math.max(#arenaValues(), 1)
+		local width = count * CARD_WIDTH + (count - 1) * 10 + 20
+		local height = CARD_HEIGHT + 50
+		local roomY = screen.Y - GuiService:GetGuiInset().Y - 90 - 60 -- bottom margin, status bar
+		fit.Scale = math.clamp(math.min(screen.X * 0.94 / width, roomY / height), 0.5, 1)
+	end
+	Responsive.onResize(updateScale)
 
 	local padding = Instance.new("UIPadding")
 	padding.PaddingLeft = UDim.new(0, 10)
@@ -175,6 +194,7 @@ function ArenaVote.start()
 			cards[value.Name] = card
 		end
 		updateCards()
+		updateScale()
 	end
 
 	local function updateVisibility()

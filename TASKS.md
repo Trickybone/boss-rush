@@ -31,7 +31,22 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
   Code: arenas as Models in a `Workspace.Arenas` folder, each with its own
   `Spawns`; during intermission players vote; the round uses the winner.
   Studio: build the second arena.
-- [ ] **Mobile check** (Studio, then You)
+- [ ] **How to play screen** (Code) [ready for review: howto-settings]
+  `src/client/HowToPlay.luau`: short pages (goal, fighter, boss, between
+  rounds), opens once on join, "?" button on the left reopens it.
+- [ ] **Volume settings** (Code) [ready for review: howto-settings]
+  `src/client/Settings.luau`: gear button, Music and Sound effects 0-100%
+  (client SoundGroups made in `SoundPlayer.luau`; world sounds the server
+  plays are put in the effects group on each player's computer). Per visit
+  only, not saved.
+- [ ] **Boss intro** (Code) [ready for review: boss-intro]
+  During the frozen countdown, a banner shows the boss's name in its color,
+  who is playing it and a one-line `Description` (new field in each boss
+  file); the boss player also sees their Q/E/R abilities.
+  `src/client/BossIntro.luau`.
+- [ ] **Mobile check** (Studio, then You) [ready for review: phone-check]
+  Code side done on `phone-check` (layouts, tap sizes, touch hints); still
+  needs the emulator check below.
   Use Studio's device emulator (phone) and check that the shop, ability
   buttons, shooting and HUD all fit and work by touch. Fix overlaps.
 - [x] **Custom lobby** (Studio) (done: the owner's lobby is furnished at runtime)
@@ -48,6 +63,13 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
 - [x] **Automatic checks on GitHub** (Code) (done, merged into main)
   GitHub Actions runs the build check and `lune run tests` on every push and
   pull request; Rojo pinned in `rokit.toml` next to Lune.
+- [ ] **Security review** (Code) [ready for review: security-fixes]
+  Branch `claude/security-fixes-624b64`. Ran the security-reviewer on the
+  whole game and fixed its findings: lobby players can no longer be killed
+  for points; a light movement check (teleports moved back, leaving the
+  arena kills); short rounds pay no participation/win bonus; rate limits on
+  EquipWeapon and UseAbility; save retries. Tests in
+  `tests/security.spec.luau`.
 - [ ] **Badges** (Code + You)
   First win, defeating the boss, owning a Legendary. You create the badges on
   the Creator Dashboard; code awards them.
