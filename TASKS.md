@@ -44,7 +44,9 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
   who is playing it and a one-line `Description` (new field in each boss
   file); the boss player also sees their Q/E/R abilities.
   `src/client/BossIntro.luau`.
-- [ ] **Mobile check** (Studio, then You)
+- [ ] **Mobile check** (Studio, then You) [ready for review: phone-check]
+  Code side done on `phone-check` (layouts, tap sizes, touch hints); still
+  needs the emulator check below.
   Use Studio's device emulator (phone) and check that the shop, ability
   buttons, shooting and HUD all fit and work by touch. Fix overlaps.
 - [x] **Custom lobby** (Studio) (done: the owner's lobby is furnished at runtime)
