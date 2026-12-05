@@ -1,12 +1,16 @@
 -- The lobby: where players wait between rounds, away from the arena.
 --
--- If Workspace has no Model named "Lobby", a simple one is built at
--- Config.LobbyPosition: a walled floor, a shop stand (walk up and press E)
--- and a leaderboard. To use your own lobby, build a Model named "Lobby" in
--- Studio containing:
+-- Uses the Model named "Lobby" in Workspace (built in Studio). When the
+-- server starts, it's furnished with whatever it's missing (see furnish
+-- below): a spawn point, a weapon shop (walk up and press E), a
+-- leaderboard, plus lights and decorations. To place any of these yourself
+-- in Studio, put them in the Lobby model with these names and they're used
+-- instead:
 --   Spawn        a part where players appear (can be invisible)
---   Leaderboard  (optional) a part; the board is added to its front face
---   a ProximityPrompt named "ShopPrompt" anywhere inside (optional)
+--   Leaderboard  a part; the board is added to its front face
+--   ShopPrompt   a ProximityPrompt inside a part
+-- If there's no Lobby model at all, a plain walled floor is made at
+-- Config.LobbyPosition.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -44,7 +48,9 @@ local function sign(target: BasePart, textValue: string, color: Color3)
 	label.Parent = gui
 end
 
-local function buildDefaultLobby(): Model
+-- Only used when the map has no Lobby model at all: a bare walled floor,
+-- furnished below like any other lobby.
+local function buildFallbackShell(): Model
 	local center = Config.LobbyPosition
 	local model = Instance.new("Model")
 	model.Name = "Lobby"
@@ -55,7 +61,7 @@ local function buildDefaultLobby(): Model
 		Name = "Floor",
 		Size = Vector3.new(size, 2, size),
 		Position = center - Vector3.new(0, 1, 0),
-		Material = Enum.Material.SmoothPlastic,
+		Material = Enum.Material.DiamondPlate,
 		Color = Color3.fromRGB(60, 62, 72),
 		Parent = model,
 	})
@@ -66,63 +72,223 @@ local function buildDefaultLobby(): Model
 			Size = if alongX then Vector3.new(size, wallHeight, 2) else Vector3.new(2, wallHeight, size),
 			Position = center + side * (size / 2) + Vector3.new(0, wallHeight / 2, 0),
 			Material = Enum.Material.Concrete,
-			Color = Color3.fromRGB(40, 42, 50),
+			Color = Color3.fromRGB(70, 72, 80),
 			Parent = model,
 		})
 	end
+	model.Parent = workspace
+	return model
+end
 
-	part({
-		Name = "Spawn",
-		Size = Vector3.new(4, 1, 4),
-		Position = center + Vector3.new(0, 0.5, 0),
+-- The biggest flat part in the lobby: its floor.
+local function findFloor(model: Instance): BasePart?
+	local best: BasePart? = nil
+	local bestArea = 0
+	for _, child in model:GetDescendants() do
+		if child:IsA("BasePart") and child.Size.Y <= math.min(child.Size.X, child.Size.Z) then
+			local area = child.Size.X * child.Size.Z
+			if area > bestArea then
+				best, bestArea = child, area
+			end
+		end
+	end
+	return best
+end
+
+-- Adds what the lobby needs (spawn, shop, leaderboard) if the map's lobby
+-- doesn't already have it, plus lights and decorations. Everything is
+-- placed relative to the floor, so it fits whatever lobby you build.
+-- Added parts go in a folder named "Furnishings" inside the lobby.
+local function furnish(model: Instance)
+	local floor = findFloor(model)
+	if not floor then
+		warn("The Lobby model has no floor part, so it wasn't furnished.")
+		return
+	end
+	local top = floor.Position.Y + floor.Size.Y / 2
+	local center = Vector3.new(floor.Position.X, top, floor.Position.Z)
+	-- Half the floor's width and depth, minus room for the walls.
+	local halfX = floor.Size.X / 2 - 3
+	local halfZ = floor.Size.Z / 2 - 3
+	-- Wall height: the highest point of the lobby above the floor.
+	local highest = top
+	for _, child in model:GetDescendants() do
+		if child:IsA("BasePart") then
+			highest = math.max(highest, child.Position.Y + child.Size.Y / 2)
+		end
+	end
+	local wallHeight = math.max(highest - top, 8)
+
+	local folder = Instance.new("Folder")
+	folder.Name = "Furnishings"
+	folder.Parent = model
+
+	local accent = Color3.fromRGB(255, 170, 40)
+	local cool = Color3.fromRGB(80, 170, 255)
+
+	-- Faces a part's front toward the middle of the lobby.
+	local function facingCenter(position: Vector3): CFrame
+		return CFrame.lookAt(position, Vector3.new(center.X, position.Y, center.Z))
+	end
+	local function light(parent: BasePart, color: Color3, range: number, brightness: number)
+		local l = Instance.new("PointLight")
+		l.Color = color
+		l.Range = range
+		l.Brightness = brightness
+		l.Parent = parent
+	end
+
+	-- Spawn: the middle of the floor, with a glowing ring around it.
+	if not model:FindFirstChild("Spawn", true) then
+		part({
+			Name = "Spawn",
+			Size = Vector3.new(4, 1, 4),
+			Position = center + Vector3.new(0, 0.5, 0),
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			Parent = folder,
+		})
+	end
+	local ringRadius = math.min(halfX, halfZ) * 0.45
+	for i = 0, 15 do
+		local angle = i / 16 * math.pi * 2
+		local spot = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * ringRadius
+		part({
+			Name = "SpawnRing",
+			Size = Vector3.new(2 * math.pi * ringRadius / 16 + 0.2, 0.2, 0.6),
+			-- Facing the middle, so each piece's width runs around the ring.
+			CFrame = CFrame.lookAt(spot + Vector3.new(0, 0.1, 0), center + Vector3.new(0, 0.1, 0)),
+			Material = Enum.Material.Neon,
+			Color = cool,
+			CanCollide = false,
+			CanQuery = false,
+			Parent = folder,
+		})
+	end
+
+	-- Glowing strip along the bottom of every wall.
+	for _, side in { Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
+		local alongX = side.Z ~= 0
+		local length = if alongX then halfX * 2 else halfZ * 2
+		local offset = if alongX then side * halfZ else side * halfX
+		part({
+			Name = "Trim",
+			Size = if alongX then Vector3.new(length, 0.3, 0.5) else Vector3.new(0.5, 0.3, length),
+			Position = center + offset + Vector3.new(0, 0.15, 0),
+			Material = Enum.Material.Neon,
+			Color = accent,
+			CanCollide = false,
+			CanQuery = false,
+			Parent = folder,
+		})
+	end
+
+	-- A lit pillar in each corner.
+	for _, corner in { Vector3.new(1, 0, 1), Vector3.new(-1, 0, 1), Vector3.new(1, 0, -1), Vector3.new(-1, 0, -1) } do
+		local base = center + Vector3.new(corner.X * (halfX - 1.5), 0, corner.Z * (halfZ - 1.5))
+		part({
+			Name = "Pillar",
+			Size = Vector3.new(3, wallHeight, 3),
+			Position = base + Vector3.new(0, wallHeight / 2, 0),
+			Material = Enum.Material.Concrete,
+			Color = Color3.fromRGB(45, 47, 55),
+			Parent = folder,
+		})
+		local cap = part({
+			Name = "PillarLight",
+			Size = Vector3.new(3.4, 1, 3.4),
+			Position = base + Vector3.new(0, wallHeight + 0.5, 0),
+			Material = Enum.Material.Neon,
+			Color = accent,
+			Parent = folder,
+		})
+		light(cap, accent, 30, 1.5)
+	end
+
+	-- Weapon shop on the -Z side: a counter, a sign and a glowing awning.
+	if not model:FindFirstChild("ShopPrompt", true) then
+		local spot = center + Vector3.new(0, 0, -(halfZ - 4))
+		local counter = part({
+			Name = "Shop",
+			Size = Vector3.new(14, 4, 3),
+			CFrame = facingCenter(spot + Vector3.new(0, 2, 0)),
+			Material = Enum.Material.Wood,
+			Color = Color3.fromRGB(120, 80, 45),
+			Parent = folder,
+		})
+		local board = part({
+			Name = "ShopSign",
+			Size = Vector3.new(14, 4, 0.5),
+			CFrame = facingCenter(spot + Vector3.new(0, 8, -1.5)),
+			Material = Enum.Material.SmoothPlastic,
+			Color = Color3.fromRGB(25, 25, 32),
+			Parent = folder,
+		})
+		sign(board, "WEAPON SHOP", accent)
+		local awning = part({
+			Name = "ShopAwning",
+			Size = Vector3.new(15, 0.6, 4),
+			CFrame = facingCenter(spot + Vector3.new(0, 10.3, 0)),
+			Material = Enum.Material.Neon,
+			Color = accent,
+			Parent = folder,
+		})
+		light(awning, accent, 18, 2)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "ShopPrompt"
+		prompt.ActionText = "Open Shop"
+		prompt.ObjectText = "Weapons"
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 14
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = counter
+	end
+
+	-- Leaderboard on the +Z side, framed in neon.
+	if not model:FindFirstChild("Leaderboard", true) then
+		local spot = center + Vector3.new(0, 9, halfZ - 1)
+		part({
+			Name = "LeaderboardFrame",
+			Size = Vector3.new(25, 15, 0.6),
+			CFrame = facingCenter(spot) * CFrame.new(0, 0, 0.4),
+			Material = Enum.Material.Neon,
+			Color = cool,
+			Parent = folder,
+		})
+		part({
+			Name = "Leaderboard",
+			Size = Vector3.new(24, 14, 1),
+			CFrame = facingCenter(spot),
+			Material = Enum.Material.SmoothPlastic,
+			Color = Color3.fromRGB(25, 25, 32),
+			Parent = folder,
+		})
+	end
+
+	-- Benches on the +X side.
+	for _, z in { -8, 8 } do
+		part({
+			Name = "Bench",
+			Size = Vector3.new(3, 1.5, 10),
+			Position = center + Vector3.new(halfX - 4, 0.75, z),
+			Material = Enum.Material.Wood,
+			Color = Color3.fromRGB(120, 80, 45),
+			Parent = folder,
+		})
+	end
+
+	-- Message on the -X wall.
+	local hint = part({
+		Name = "Hint",
+		Size = Vector3.new(math.min(halfZ * 2 - 8, 40), 4, 1),
+		CFrame = facingCenter(center + Vector3.new(-(halfX - 0.5), wallHeight * 0.6, 0)),
 		Transparency = 1,
 		CanCollide = false,
 		CanQuery = false,
-		Parent = model,
+		Parent = folder,
 	})
-
-	-- Shop stand on the -Z side, its sign facing the middle.
-	local shop = part({
-		Name = "Shop",
-		Size = Vector3.new(12, 7, 3),
-		CFrame = CFrame.new(center + Vector3.new(0, 3.5, -30)) * CFrame.Angles(0, math.pi, 0),
-		Material = Enum.Material.SmoothPlastic,
-		Color = Color3.fromRGB(190, 140, 20),
-		Parent = model,
-	})
-	sign(shop, "WEAPON SHOP", Color3.new(1, 1, 1))
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "ShopPrompt"
-	prompt.ActionText = "Open Shop"
-	prompt.ObjectText = "Weapons"
-	prompt.HoldDuration = 0
-	prompt.MaxActivationDistance = 14
-	prompt.RequiresLineOfSight = false
-	prompt.Parent = shop
-
-	-- Leaderboard on the +Z side, facing the middle.
-	part({
-		Name = "Leaderboard",
-		Size = Vector3.new(24, 14, 1),
-		Position = center + Vector3.new(0, 9, 30),
-		Material = Enum.Material.SmoothPlastic,
-		Color = Color3.fromRGB(25, 25, 32),
-		Parent = model,
-	})
-
-	-- A hint over the arena-facing wall.
-	local hint = part({
-		Name = "Hint",
-		Size = Vector3.new(40, 4, 1),
-		CFrame = CFrame.new(center + Vector3.new(-39, 9, 0)) * CFrame.Angles(0, -math.pi / 2, 0),
-		Transparency = 1,
-		CanCollide = false,
-		Parent = model,
-	})
-	sign(hint, "Waiting for the next round...", Color3.fromRGB(200, 200, 210))
-
-	model.Parent = workspace
-	return model
+	sign(hint, "Waiting for the next round...", Color3.fromRGB(220, 220, 230))
 end
 
 -- Adds the board's rows to the leaderboard part's front face.
@@ -200,17 +366,10 @@ end
 
 function Lobby.start()
 	local model = workspace:FindFirstChild("Lobby")
-	-- A lobby without a Spawn part can't be used: players would appear at
-	-- the arena's spawn instead. Set it aside and build the default lobby.
-	local spawn = model and model:FindFirstChild("Spawn", true)
-	if model and not (spawn and spawn:IsA("BasePart")) then
-		warn("Workspace.Lobby has no part named \"Spawn\", so it's ignored and the default lobby is built. Rename or delete it in Studio, or add a Spawn part to it.")
-		model.Name = "OldLobby"
-		model = nil
-	end
 	if not model then
-		model = buildDefaultLobby()
+		model = buildFallbackShell()
 	end
+	furnish(model)
 	activeLobby = model
 
 	local board = model:FindFirstChild("Leaderboard", true)

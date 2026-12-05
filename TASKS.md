@@ -17,12 +17,12 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
 
 ## Next
 
-- [ ] **Fill in sound and music IDs** (Studio)
+- [ ] **Fill in sound and music IDs** (Studio) [ready for review: sounds-music]
   Use `search_asset` to find free, public audio for every empty `Id` in
   `src/shared/Sounds.luau` (weapons, boss abilities, hits, countdown, lobby and
   fight music, win/lose stings). Done when every entry has a working Id and a
   playtest shows no "failed to load sound" warnings.
-- [ ] **Third boss: a summoner** (Code)
+- [ ] **Third boss: a summoner** (Code) [ready for review: summoner-boss]
   New file in `src/shared/Bosses/`. Needs a new ability Kind `Summon` in
   `src/server/BossAbilities.luau` that spawns a few weak NPC minions chasing
   the nearest fighter (minions die when the round ends). Done when it shows up
@@ -35,13 +35,14 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
   Use Studio's device emulator (phone) and check that the shop, ability
   buttons, shooting and HUD all fit and work by touch. Fix overlaps.
 - [ ] **Custom lobby** (Studio)
-  Replace the auto-built lobby with a nicer one: a Model named `Lobby` with a
-  `Spawn` part, a `Leaderboard` part and a ProximityPrompt named `ShopPrompt`
-  (see `src/server/Lobby.luau`).
+  The owner's `Lobby` model is kept and furnished at runtime by
+  `src/server/Lobby.luau` (shop, leaderboard, lights, decorations). Optional:
+  build those permanently in Studio with the names `Spawn`, `Leaderboard` and
+  a ProximityPrompt `ShopPrompt`, so they can be arranged by hand.
 
 ## Before publishing
 
-- [ ] **Automated tests** (Code)
+- [ ] **Automated tests** (Code) [ready for review: automated-tests]
   Set up a Luau test framework so agents can check pure logic (points maths,
   shop rules, data sanitising) without a playtest.
 - [ ] **Badges** (Code + You)

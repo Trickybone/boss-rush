@@ -11,8 +11,10 @@
 --
 -- Sounds (names from Shared.Sounds): an ability can set CastSound (played
 -- when it starts) and ImpactSound (played when it hits). Each Kind has a
--- default for both.
+-- default for both (Summon has no default ImpactSound).
 
+local PathfindingService = game:GetService("PathfindingService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -194,6 +196,241 @@ function handlers.Meteor(ctx, a)
 		Combat.blast(ctx.player, spot, a.Radius, a.Damage, a.Knockback, a.Lift)
 	end)
 	return true
+end
+
+-- Summon: minions ----------------------------------------------------------
+--
+-- Minions are NPCs on the Boss team: fighters can shoot them, the boss
+-- can't (Combat.damage reads their DummyTeam attribute). Their hits count
+-- as the boss's, so kills go to the boss. They all live in
+-- workspace.BossMinions, which the round manager empties when a round ends.
+
+local function minionFolder(): Folder
+	local folder = workspace:FindFirstChild("BossMinions")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "BossMinions"
+		folder.Parent = workspace
+	end
+	return folder :: Folder
+end
+
+local function aliveMinionCount(): number
+	local count = 0
+	for _, minion in minionFolder():GetChildren() do
+		local humanoid = minion:FindFirstChildOfClass("Humanoid")
+		if humanoid and humanoid.Health > 0 then
+			count += 1
+		end
+	end
+	return count
+end
+
+-- The closest living enemy of the boss: a fighter, or (in dev solo mode)
+-- a training dummy that isn't on the Boss team.
+local function nearestEnemy(from: Vector3): (Humanoid?, BasePart?)
+	local bestHumanoid, bestRoot, bestDistance = nil, nil, math.huge
+	local function consider(model: Instance?)
+		if not model then
+			return
+		end
+		local humanoid = model:FindFirstChildOfClass("Humanoid")
+		local root = model:FindFirstChild("HumanoidRootPart")
+		if humanoid and humanoid.Health > 0 and root and root:IsA("BasePart") then
+			local distance = (root.Position - from).Magnitude
+			if distance < bestDistance then
+				bestHumanoid, bestRoot, bestDistance = humanoid, root, distance
+			end
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		if player.Team and player.Team.Name == "Players" then
+			consider(player.Character)
+		end
+	end
+	local dummies = workspace:FindFirstChild("DevDummies")
+	if dummies then
+		for _, dummy in dummies:GetChildren() do
+			if dummy:GetAttribute("DummyTeam") ~= "Boss" then
+				consider(dummy)
+			end
+		end
+	end
+	return bestHumanoid, bestRoot
+end
+
+-- How minions find their way around walls, crates and pillars.
+local REPATH_TIME = 1 -- seconds between path recomputes (pathfinding costs server time)
+local REPATH_DISTANCE = 8 -- recompute sooner if the target moved this far
+local STUCK_DISTANCE = 1 -- moved less than this in a second = stuck
+local WAYPOINT_REACHED = 3 -- this close (sideways) to a waypoint = go to the next one
+
+-- Path settings sized for a minion (a character scaled to 0.8).
+local MINION_PATH = {
+	AgentRadius = 2,
+	AgentHeight = 5,
+	AgentCanJump = true,
+	AgentCanClimb = false,
+}
+
+-- The minion's brain: follow a path to the nearest enemy and hit it when
+-- close. Stops when the minion dies, the round ends or the boss changes.
+local function runMinion(boss: Player, humanoid: Humanoid, root: BasePart, a)
+	local path = PathfindingService:CreatePath(MINION_PATH)
+	local waypoints: { PathWaypoint } = {}
+	local waypointIndex = 1
+	local jumpedAt = 0 -- index of the last waypoint we jumped for
+	local pathTarget: Vector3? = nil -- where the target was when the path was made
+	local nextRepath = 0
+	local lastPosition = root.Position
+	local nextStuckCheck = os.clock() + 1
+	local nextHit = 0
+
+	while humanoid.Health > 0 and humanoid.Parent and Combat.enabled and Combat.bossPlayer == boss do
+		local targetHumanoid, targetRoot = nearestEnemy(root.Position)
+		if targetHumanoid and targetRoot then
+			local now = os.clock()
+			local targetPosition = targetRoot.Position
+			local distance = (targetPosition - root.Position).Magnitude
+
+			-- Hit when in melee range.
+			if distance <= a.AttackRange and now >= nextHit then
+				nextHit = now + a.AttackCooldown
+				Combat.damage(boss, targetHumanoid, a.Damage)
+			end
+
+			-- Stuck check: barely moved in the last second while still far away?
+			-- Jump (gets over small ledges) and find a new path right away.
+			if now >= nextStuckCheck then
+				if (root.Position - lastPosition).Magnitude < STUCK_DISTANCE and distance > a.AttackRange then
+					humanoid.Jump = true
+					nextRepath = 0
+				end
+				lastPosition = root.Position
+				nextStuckCheck = now + 1
+			end
+
+			-- New path every REPATH_TIME, or sooner if the target moved a lot.
+			if pathTarget == nil or now >= nextRepath or (targetPosition - pathTarget).Magnitude > REPATH_DISTANCE then
+				nextRepath = now + REPATH_TIME
+				pathTarget = targetPosition
+				local ok = pcall(function()
+					path:ComputeAsync(root.Position, targetPosition) -- waits a moment
+				end)
+				if ok and path.Status == Enum.PathStatus.Success then
+					waypoints = path:GetWaypoints()
+					waypointIndex = 2 -- waypoint 1 is where the minion already stands
+					jumpedAt = 0
+				else
+					waypoints = {} -- no path: walk straight at the target instead
+				end
+			end
+
+			-- Skip waypoints we've already reached.
+			while waypointIndex <= #waypoints and flat(waypoints[waypointIndex].Position - root.Position).Magnitude < WAYPOINT_REACHED do
+				waypointIndex += 1
+			end
+			if distance <= a.AttackRange + 3 or waypointIndex > #waypoints then
+				humanoid:MoveTo(targetPosition) -- nearly there, or no path: straight line
+			else
+				local waypoint = waypoints[waypointIndex]
+				if waypoint.Action == Enum.PathWaypointAction.Jump and jumpedAt ~= waypointIndex then
+					jumpedAt = waypointIndex
+					humanoid.Jump = true
+				end
+				humanoid:MoveTo(waypoint.Position)
+			end
+		else
+			humanoid:MoveTo(root.Position) -- nobody to chase: stand still
+			waypoints = {}
+			pathTarget = nil
+		end
+		task.wait(0.2)
+	end
+end
+
+local function spawnMinion(ctx: Context, a, spot: Vector3)
+	local ok, model = pcall(function()
+		return Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	end)
+	if not ok then
+		warn("Couldn't create a minion:", model)
+		return
+	end
+	model.Name = "Minion"
+	model:SetAttribute("Minion", true)
+	model:SetAttribute("DummyTeam", "Boss") -- who it fights for (see Combat.damage)
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+			part.Color = ctx.def.Color
+		end
+	end
+
+	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	humanoid.DisplayName = "Minion"
+	humanoid.MaxHealth = a.Health
+	humanoid.Health = a.Health
+	humanoid.WalkSpeed = a.WalkSpeed
+	model:ScaleTo(0.8) -- a bit smaller than a fighter
+	model:PivotTo(CFrame.new(spot + Vector3.new(0, 4, 0)))
+	model.Parent = minionFolder()
+	-- The server moves minions itself, so no player's device controls them.
+	pcall(function()
+		root:SetNetworkOwner(nil)
+	end)
+
+	humanoid.Died:Connect(function()
+		task.wait(2)
+		model:Destroy()
+	end)
+	task.spawn(runMinion, ctx.player, humanoid, root, a)
+end
+
+-- Summon: minions rise from warning circles around the boss.
+-- Uses: WindUp, Count, MaxAlive, Spread, Health, WalkSpeed, Damage,
+-- AttackCooldown, AttackRange
+function handlers.Summon(ctx, a)
+	local count = math.min(a.Count, a.MaxAlive - aliveMinionCount())
+	if count <= 0 then
+		return false -- already at the cap: no cooldown spent
+	end
+	local spots = {}
+	for i = 1, count do
+		local angle = (i / count) * math.pi * 2
+		local offset = Vector3.new(math.cos(angle), 0, math.sin(angle)) * a.Spread
+		local spot = Effects.groundAt(ctx.root.Position + offset)
+		if spot then
+			table.insert(spots, spot)
+			Effects.circle(spot, 3, a.WindUp, ctx.def.Color)
+		end
+	end
+	if #spots == 0 then
+		return false -- over the void
+	end
+	Effects.sound(a.CastSound or "Warning", ctx.root.Position)
+	task.spawn(function()
+		task.wait(a.WindUp)
+		if not stillGoing(ctx) then
+			return
+		end
+		for _, spot in spots do
+			if aliveMinionCount() >= a.MaxAlive then
+				break -- checked again in case of overlapping casts (no-cooldown dev mode)
+			end
+			Effects.burst(spot, 3, ctx.def.Color)
+			if a.ImpactSound then
+				Effects.sound(a.ImpactSound, spot)
+			end
+			spawnMinion(ctx, a, spot)
+		end
+	end)
+	return true
+end
+
+-- Removes every minion. Called by the round manager when a round ends.
+function BossAbilities.clearMinions()
+	minionFolder():ClearAllChildren()
 end
 
 local function findAbility(def, name: string)

@@ -36,7 +36,7 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
 2. **Data-driven content.** New bosses, weapons, sounds and tuning go in
    `src/shared` data files, not new code paths, wherever possible. A new boss
    is a new file in `src/shared/Bosses/` using the existing ability `Kind`s
-   (`Slam`, `Charge`, `Leap`, `Blink`, `Meteor`); add a new Kind to
+   (`Slam`, `Charge`, `Leap`, `Blink`, `Meteor`, `Summon`); add a new Kind to
    `BossAbilities.luau` only if needed.
 3. **New remotes** go in `default.project.json` under
    `ReplicatedStorage.Remotes`. Never create remotes at runtime.
@@ -61,10 +61,35 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
    matching the existing style: tabs, Luau types where helpful, string
    interpolation with backticks.
 
+## Review agents
+
+Two reusable agents live in `.claude/agents/`. Any session can call them
+(Agent tool, `subagent_type` = the name). They only report; they never edit.
+
+- **`luau-reviewer`:** run it on every finished task branch before asking
+  for a merge. It checks Luau and Roblox bugs and these rules, and runs the
+  build and the tests.
+- **`security-reviewer`:** run it after any change to remotes, the shop,
+  points, saving or dev mode, and before publishing. It audits what a
+  cheating client could abuse.
+
 ## Testing
 
 - **Build check (any agent):** `rojo build -o "$TEMP/check.rbxl"` must succeed.
   There is no Luau type checker installed yet, so read your code carefully.
+- **Automated tests (any agent):** from the repo folder run `lune run tests`
+  (if `lune` isn't found, use `~/.rokit/bin/lune.exe run tests`). It must end
+  with `ALL TESTS PASSED` (exit code 0). Lune is pinned in `rokit.toml`; a
+  fresh computer gets it with `rokit install`.
+  - `tests/rules.spec.luau` tests `src/shared/Rules.luau`: prices, saved-data
+    sanitising, shop checks, round points, position validation.
+  - `tests/data.spec.luau` checks every weapon, rarity, boss and sound data
+    file has the fields the scripts need (a new boss is checked automatically;
+    ability Kinds are read from `BossAbilities.luau`).
+  - Tests can only load **pure** modules (no services, Instances or `task`).
+    To test new logic, put it in a pure module like `Rules.luau` and have the
+    game script call it. Add tests as `tests/<name>.spec.luau` (found
+    automatically). `tests/` is not synced into the game.
 - **Playtest (the owner, or the Studio agent):** `rojo serve`, connect in
   Studio, then start a test with **2 players** (one becomes the boss). Check
   the Output window for red errors in both the server and player windows.
@@ -89,8 +114,9 @@ name in Workspace, add it here.
 | Name in Workspace | What it must contain | Used by |
 |---|---|---|
 | `Spawns` (Folder) | Parts `Boss` and `Players` (characters appear 5 studs above each part's centre). A `Lobby` part here is only used if the lobby has no `Spawn`. | `RoundManager` |
-| `Lobby` (Model, optional) | `Spawn` part, `Leaderboard` part, a ProximityPrompt named `ShopPrompt`. If there is no `Lobby` model, `Lobby.luau` builds a default one at `Config.LobbyPosition`. A `Lobby` without a `Spawn` part is renamed `OldLobby` at runtime and the default one is built instead. | `Lobby` |
+| `Lobby` (Model, optional) | `Spawn` part, `Leaderboard` part, a ProximityPrompt named `ShopPrompt`. The owner's lobby is kept. At runtime `Lobby.luau` adds any of these that are missing, plus decorations, in a `Furnishings` folder placed relative to the biggest flat part (the floor). With no `Lobby` model at all, a plain walled floor is made at `Config.LobbyPosition`. | `Lobby` |
 | `Arena` (Model) | The fighting area. Nothing looks it up by name yet. | (none) |
+| `BossMinions` (Folder) | Made and emptied by code: the Summoner's minions. Don't put anything in the map with this name. | `BossAbilities`, `RoundManager` |
 
 ## Working alongside other sessions
 

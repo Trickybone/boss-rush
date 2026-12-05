@@ -56,10 +56,13 @@ silent. Server-side world sounds go through `Effects.sound`, local ones
 
 ## Lobby and round flow
 
-If Workspace has no Model named `Lobby`, `src/server/Lobby.luau` builds a
-simple one at `Config.LobbyPosition`, with a shop stand and a leaderboard.
-To use your own, build a Model named `Lobby` in Studio with a `Spawn` part
-(optional: a `Leaderboard` part and a ProximityPrompt named `ShopPrompt`).
+The lobby is the `Lobby` model in the map. When the server starts,
+`src/server/Lobby.luau` adds whatever it's missing: a spawn point, a weapon
+shop stand, a leaderboard, neon trim, lit corner pillars, a spawn ring and
+benches (in a folder named `Furnishings`). Parts you place yourself named
+`Spawn` or `Leaderboard`, or a ProximityPrompt named `ShopPrompt`, are used
+instead. With no `Lobby` model at all, a plain one is made at
+`Config.LobbyPosition`.
 
 The boss is picked at random each round (never the same player twice in a
 row when there's a choice). Each round starts with a frozen countdown
