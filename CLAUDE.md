@@ -74,9 +74,48 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
 - When you finish a task, tell the owner exactly what to test and what they
   should see.
 
+## Names the scripts look for in the map
+
+Scripts find these by name in `boss-rush.rbxl`. The map and the code are
+edited by different agents, so **this list is the agreement between them**.
+Studio agents: don't create anything with these names unless it has
+everything listed. Code agents: when your code starts looking for a new
+name in Workspace, add it here.
+
+| Name in Workspace | What it must contain | Used by |
+|---|---|---|
+| `Spawns` (Folder) | Parts `Lobby`, `Boss`, `Players`. Characters appear 5 studs above each part's centre. | `RoundManager` |
+| `Lobby` (Model, optional) | `Spawn` part, `Leaderboard` part, a ProximityPrompt named `ShopPrompt`. If there is no `Lobby` model, `Lobby.luau` builds a default one at `Config.LobbyPosition`. | `Lobby` |
+| `Arena` (Model) | The fighting area. Nothing looks it up by name yet. | (none) |
+
+## Working alongside other sessions
+
+Several Claude sessions may work on this project at once, each on its own
+branch and usually in its own folder (a git worktree). They can't see each
+other's uncommitted work, so:
+
+1. **Read the startup report.** When a session starts, a hook
+   (`.claude/hooks/session-start.sh`) lists the branches other sessions have
+   claimed, any open pull requests, and the other folders on this computer.
+   Don't start a task that's already claimed there.
+2. **Claim before you start.** Create your branch from the latest
+   `origin/main`, then push it right away so others can see it:
+   `git push -u origin <branch>`. Use a branch name that says what the task
+   is, such as `third-boss` or `studio/second-arena`. Push again whenever
+   you commit. (Once `gh` is installed, also open a draft pull request.)
+   Marking a task in `TASKS.md` only changes your branch's copy, which
+   other sessions can't see until it's merged.
+3. **Message before touching shared things.** Before you edit
+   `boss-rush.rbxl`, `default.project.json` or `src/shared/Config.luau`, list
+   the other sessions running on this computer (ListAgents) and tell them,
+   with SendMessage, what you're about to change. Wait for a reply if one of
+   them is working on the same thing.
+4. **Do only the task.** Don't add extras nobody asked for, especially in
+   the map: an unrequested object can quietly change what a script does.
+
 ## Working from the backlog
 
-Tasks live in `TASKS.md`. Before starting one, mark it
-`[in progress: <your branch>]` so other agents don't take it too. When done,
-mark it `[ready for review: <branch>]` and summarise what changed and how to
-test it. Pick only tasks marked for your role (code or Studio).
+Tasks live in `TASKS.md`. Claim a task by pushing your branch (see above).
+When done, summarise what changed and how to test it, and mark the task
+`[ready for review: <branch>]` in `TASKS.md` on your branch. Pick only
+tasks marked for your role (code or Studio).

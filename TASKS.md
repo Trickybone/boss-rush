@@ -1,7 +1,8 @@
 # Backlog
 
-One task = one branch. Mark a task `[in progress: <branch>]` before starting
-and `[ready for review: <branch>]` when done (see `CLAUDE.md`). **Role** says
+One task = one branch. Claim a task by pushing its branch to GitHub before
+you start; mark it `[ready for review: <branch>]` when done (see "Working
+alongside other sessions" in `CLAUDE.md`). **Role** says
 who should take it: **Code** (any agent, works in `src/`), **Studio** (the one
 agent connected to Roblox Studio through MCP), or **You** (the owner).
 
