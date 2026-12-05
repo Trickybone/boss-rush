@@ -39,6 +39,11 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
   (client SoundGroups made in `SoundPlayer.luau`; world sounds the server
   plays are put in the effects group on each player's computer). Per visit
   only, not saved.
+- [ ] **Boss intro** (Code) [ready for review: boss-intro]
+  During the frozen countdown, a banner shows the boss's name in its color,
+  who is playing it and a one-line `Description` (new field in each boss
+  file); the boss player also sees their Q/E/R abilities.
+  `src/client/BossIntro.luau`.
 - [ ] **Mobile check** (Studio, then You)
   Use Studio's device emulator (phone) and check that the shop, ability
   buttons, shooting and HUD all fit and work by touch. Fix overlaps.

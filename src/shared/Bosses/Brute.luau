@@ -5,9 +5,12 @@
 --   Slam, Charge, Leap, Blink, Meteor, Summon
 -- BusyTime = seconds the boss can't attack or use another ability after
 -- using this one (defaults to WindUp).
+-- Description = one short line about the boss, shown to everyone in the
+-- intro banner at the start of the round (src/client/BossIntro.luau).
 
 return {
 	DisplayName = "The Brute",
+	Description = "A hulking bruiser who crushes anyone who gets close.", -- one short line, shown in the round intro
 	Scale = 1.8, -- character size multiplier
 	BaseHealth = 400,
 	HealthPerPlayer = 300, -- added for each fighter in the round
