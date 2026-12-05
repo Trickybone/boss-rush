@@ -45,6 +45,9 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
 - [ ] **Automated tests** (Code) [ready for review: automated-tests]
   Set up a Luau test framework so agents can check pure logic (points maths,
   shop rules, data sanitising) without a playtest.
+- [ ] **Automatic checks on GitHub** (Code) [ready for review: github-ci]
+  GitHub Actions runs the build check and `lune run tests` on every push and
+  pull request; Rojo pinned in `rokit.toml` next to Lune.
 - [ ] **Badges** (Code + You)
   First win, defeating the boss, owning a Legendary. You create the badges on
   the Creator Dashboard; code awards them.

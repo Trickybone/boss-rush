@@ -1,6 +1,7 @@
 # Pinned command-line tools for this project, installed by Rokit
 # (https://github.com/rojo-rbx/rokit). Run `rokit install` in this folder
-# to get exactly these versions.
+# to get exactly these versions. GitHub's automatic checks use them too.
 
 [tools]
 lune = "lune-org/lune@0.11.2" # runs the automated tests: lune run tests
+rojo = "rojo-rbx/rojo@7.7.1" # syncs src/ into Studio and builds the place

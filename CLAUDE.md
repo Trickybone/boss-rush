@@ -90,6 +90,12 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
     To test new logic, put it in a pure module like `Rules.luau` and have the
     game script call it. Add tests as `tests/<name>.spec.luau` (found
     automatically). `tests/` is not synced into the game.
+- **Automatic checks (GitHub):** on every push to any branch, and on every
+  pull request, GitHub runs the build check and the automated tests
+  (`.github/workflows/checks.yml`, tools from `rokit.toml`). A green ✓ means
+  they passed; **a red ✗ on a branch means don't merge it** until it's fixed.
+  See the results in the repo's **Actions** tab on GitHub, or click the ✓/✗
+  next to a commit (on the branch's commit list or a pull request).
 - **Playtest (the owner, or the Studio agent):** `rojo serve`, connect in
   Studio, then start a test with **2 players** (one becomes the boss). Check
   the Output window for red errors in both the server and player windows.
