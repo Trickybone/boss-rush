@@ -56,6 +56,20 @@ local Config = {
 
 	-- Saving (DataStore).
 	AutosaveInterval = 120, -- seconds
+
+	-- Dev mode: a "DEV" panel (or F2) with testing tools. The server checks
+	-- who is allowed, so other players can never use it.
+	Dev = {
+		AllowInStudio = true, -- everyone in a Studio test is a dev
+		-- Roblox user IDs allowed to use dev mode in the real game. Find
+		-- yours on your Roblox profile: the number in the page address,
+		-- roblox.com/users/<this number>/profile
+		UserIds = {},
+		ShortIntermission = 3, -- seconds, when "Short timers" is on
+		ShortEndScreen = 3,
+		DummyHealth = 200,
+		SoloDummies = 4, -- training dummies spawned for a solo round
+	},
 }
 
 return Config

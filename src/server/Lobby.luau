@@ -186,8 +186,11 @@ local function updateBoard(rows: { TextLabel })
 end
 
 -- Where players spawn in the lobby, or nil if the lobby has no Spawn part.
+-- The lobby in use, set by Lobby.start().
+local activeLobby: Instance? = nil
+
 function Lobby.spawnPosition(): Vector3?
-	local model = workspace:FindFirstChild("Lobby")
+	local model = activeLobby or workspace:FindFirstChild("Lobby")
 	local spawn = model and model:FindFirstChild("Spawn", true)
 	if spawn and spawn:IsA("BasePart") then
 		return spawn.Position
@@ -196,7 +199,19 @@ function Lobby.spawnPosition(): Vector3?
 end
 
 function Lobby.start()
-	local model = workspace:FindFirstChild("Lobby") or buildDefaultLobby()
+	local model = workspace:FindFirstChild("Lobby")
+	-- A lobby without a Spawn part can't be used: players would appear at
+	-- the arena's spawn instead. Set it aside and build the default lobby.
+	local spawn = model and model:FindFirstChild("Spawn", true)
+	if model and not (spawn and spawn:IsA("BasePart")) then
+		warn("Workspace.Lobby has no part named \"Spawn\", so it's ignored and the default lobby is built. Rename or delete it in Studio, or add a Spawn part to it.")
+		model.Name = "OldLobby"
+		model = nil
+	end
+	if not model then
+		model = buildDefaultLobby()
+	end
+	activeLobby = model
 
 	local board = model:FindFirstChild("Leaderboard", true)
 	if board and board:IsA("BasePart") then

@@ -8,12 +8,17 @@
 --
 -- Cooldowns are shown to the boss through player attributes
 -- "CD_<AbilityName>" = the server time the ability is ready again.
+--
+-- Sounds (names from Shared.Sounds): an ability can set CastSound (played
+-- when it starts) and ImpactSound (played when it hits). Each Kind has a
+-- default for both.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Combat = require(script.Parent.Combat)
 local Effects = require(script.Parent.Effects)
+local DevMode = require(script.Parent.DevMode)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local BossAbilities = {}
@@ -69,14 +74,14 @@ local handlers: { [string]: (Context, any) -> boolean } = {}
 function handlers.Slam(ctx, a)
 	local center = Effects.groundAt(ctx.root.Position) or ctx.root.Position
 	Effects.circle(center, a.Radius, a.WindUp, ctx.def.Color)
-	Effects.sound("Warning", center)
+	Effects.sound(a.CastSound or "Warning", center)
 	task.spawn(function()
 		task.wait(a.WindUp)
 		if not stillGoing(ctx) then
 			return
 		end
 		Effects.burst(center, a.Radius, ctx.def.Color)
-		Effects.sound("Slam", center)
+		Effects.sound(a.ImpactSound or "Slam", center)
 		Combat.blast(ctx.player, center, a.Radius, a.Damage, a.Knockback, a.Lift)
 	end)
 	return true
@@ -88,13 +93,14 @@ function handlers.Charge(ctx, a)
 	local direction = aimDirection(ctx)
 	local start = Effects.groundAt(ctx.root.Position) or ctx.root.Position
 	Effects.strip(start, direction, a.Speed * a.Duration, a.Width, a.WindUp, ctx.def.Color)
+	Effects.sound(a.CastSound or "ChargeUp", ctx.root.Position)
 	task.spawn(function()
 		task.wait(a.WindUp)
 		if not stillGoing(ctx) then
 			return
 		end
 		Remotes.ApplyVelocity:FireClient(ctx.player, direction * a.Speed, a.Duration)
-		Effects.sound("Charge", ctx.root.Position)
+		Effects.sound(a.ImpactSound or "Charge", ctx.root.Position)
 
 		local alreadyHit: { [Humanoid]: boolean } = {}
 		local stopAt = os.clock() + a.Duration
@@ -128,7 +134,7 @@ function handlers.Leap(ctx, a)
 	local upward = (rise + 0.5 * workspace.Gravity * airTime * airTime) / airTime
 
 	Effects.circle(landing, a.Radius, airTime, ctx.def.Color)
-	Effects.sound("Leap", start)
+	Effects.sound(a.CastSound or "Leap", start)
 	Remotes.ApplyVelocity:FireClient(ctx.player, sideways + Vector3.new(0, upward, 0), airTime)
 	task.spawn(function()
 		task.wait(airTime)
@@ -137,7 +143,7 @@ function handlers.Leap(ctx, a)
 		end
 		local center = Effects.groundAt(ctx.root.Position) or ctx.root.Position
 		Effects.burst(center, a.Radius, ctx.def.Color)
-		Effects.sound("Slam", center)
+		Effects.sound(a.ImpactSound or "Slam", center) -- same crash as Slam
 		Combat.blast(ctx.player, center, a.Radius, a.Damage, a.Knockback, a.Lift)
 	end)
 	return true
@@ -155,7 +161,7 @@ function handlers.Blink(ctx, a)
 	local facing = aimDirection(ctx)
 	ctx.character:PivotTo(CFrame.lookAt(position, position + facing))
 	Effects.burst(position, 6, ctx.def.Color)
-	Effects.sound("Blink", position)
+	Effects.sound(a.CastSound or "Blink", position)
 	return true
 end
 
@@ -222,10 +228,11 @@ local function onUseAbility(player: Player, name: unknown, target: unknown)
 	end
 
 	local now = os.clock()
-	if now < Combat.bossBusyUntil then
+	local noCooldowns = DevMode.flags.NoCooldowns
+	if not noCooldowns and now < Combat.bossBusyUntil then
 		return
 	end
-	if now - (lastUsed[name] or -math.huge) < ability.Cooldown then
+	if not noCooldowns and now - (lastUsed[name] or -math.huge) < ability.Cooldown then
 		return
 	end
 
@@ -240,7 +247,8 @@ local function onUseAbility(player: Player, name: unknown, target: unknown)
 	if handler(ctx, ability) then
 		lastUsed[name] = now
 		Combat.bossBusyUntil = now + (ability.BusyTime or ability.WindUp or 0)
-		player:SetAttribute(`CD_{name}`, workspace:GetServerTimeNow() + ability.Cooldown)
+		local cooldown = if noCooldowns then 0 else ability.Cooldown
+		player:SetAttribute(`CD_{name}`, workspace:GetServerTimeNow() + cooldown)
 	end
 end
 

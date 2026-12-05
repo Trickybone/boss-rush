@@ -65,3 +65,14 @@ The boss is picked at random each round (never the same player twice in a
 row when there's a choice). Each round starts with a frozen countdown
 (`Config.CountdownTime`) and fighters get a short force field
 (`Config.SpawnProtection`).
+
+## Dev mode
+
+Devs get a **DEV** button (left side, or F2) with testing tools: start the
+match now, solo mode (you're the boss vs training dummies), short timers,
+pick the next boss type and player, end the round, no cooldowns, god mode,
+heal, boss to 10% health, spawn a dummy, +1000 points. Everyone in a Studio
+test is a dev; in the real game only the Roblox user IDs in
+`Config.Dev.UserIds`. The server checks every dev command
+(`src/server/DevMode.luau`), and a "DEV MODE" label shows while a gameplay
+cheat is on.
