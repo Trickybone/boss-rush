@@ -19,6 +19,19 @@ Combat.bossDef = nil :: any
 -- Set by BossAbilities: the boss can't attack until this os.clock() time.
 Combat.bossBusyUntil = 0
 
+-- What each player did this round, for points. Reset by the round manager.
+export type Stats = { Damage: number, Healing: number, Kills: number }
+Combat.stats = {} :: { [Player]: Stats }
+
+local function statsFor(player: Player): Stats
+	local stats = Combat.stats[player]
+	if not stats then
+		stats = { Damage = 0, Healing = 0, Kills = 0 }
+		Combat.stats[player] = stats
+	end
+	return stats
+end
+
 local lastFired: { [Player]: { [string]: number } } = {}
 
 -- Returns character, humanoid, root part if the player is alive, else nil.
@@ -76,7 +89,16 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	if victim == nil or victim == attacker or victim.Team == attacker.Team then
 		return false
 	end
+	if humanoid:FindFirstChildOfClass("ForceField") then
+		return false
+	end
+	local dealt = math.min(amount, humanoid.Health)
 	humanoid:TakeDamage(amount)
+	local stats = statsFor(attacker)
+	stats.Damage += dealt
+	if humanoid.Health <= 0 then
+		stats.Kills += 1
+	end
 	return true
 end
 
@@ -124,6 +146,35 @@ function Combat.blast(attacker: Player, center: Vector3, radius: number, damage:
 	end
 end
 
+-- Heals a teammate (not yourself). Returns true if it healed.
+function Combat.heal(healer: Player, humanoid: Humanoid, amount: number): boolean
+	if not Combat.enabled or humanoid.Health <= 0 then
+		return false
+	end
+	local target = Players:GetPlayerFromCharacter(humanoid.Parent)
+	if target == nil or target == healer or target.Team ~= healer.Team then
+		return false
+	end
+	local healed = math.min(amount, humanoid.MaxHealth - humanoid.Health)
+	if healed <= 0 then
+		return false -- already full health: let the shot count as a miss
+	end
+	humanoid.Health += healed
+	statsFor(healer).Healing += healed
+	return true
+end
+
+-- Tilts a direction randomly by up to `degrees`.
+local function spreadDirection(direction: Vector3, degrees: number): Vector3
+	if degrees <= 0 then
+		return direction
+	end
+	local spin = math.random() * math.pi * 2
+	local tilt = math.rad(math.random() * degrees)
+	return (CFrame.lookAt(Vector3.zero, direction) * CFrame.Angles(0, 0, spin) * CFrame.Angles(tilt, 0, 0)).LookVector
+end
+
+-- Instant rays from the head toward the aim point (Hitscan and Heal kinds).
 local function fireHitscan(player: Player, character: Model, def, target: Vector3)
 	local head = character:FindFirstChild("Head")
 	if not (head and head:IsA("BasePart")) then
@@ -134,27 +185,32 @@ local function fireHitscan(player: Player, character: Model, def, target: Vector
 	if offset.Magnitude < 0.1 then
 		return
 	end
-	local direction = offset.Unit * def.Range
+	local aim = offset.Unit
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character }
-	local result = workspace:Raycast(origin, direction, params)
 
-	local hitPosition = if result then result.Position else origin + direction
-	if result then
-		local humanoid = humanoidFromPart(result.Instance)
+	for _ = 1, def.Pellets or 1 do
+		local direction = spreadDirection(aim, def.Spread or 0) * def.Range
+		local result = workspace:Raycast(origin, direction, params)
+		local hitPosition = if result then result.Position else origin + direction
+
+		local humanoid = result and humanoidFromPart(result.Instance)
 		if humanoid then
-			Combat.damage(player, humanoid, def.Damage)
+			local healed = def.Kind == "Heal" and def.Heal and Combat.heal(player, humanoid, def.Heal)
+			if not healed then
+				Combat.damage(player, humanoid, def.Damage)
+			end
 		end
-	end
 
-	-- Tracer so everyone can see the shot.
-	local length = (hitPosition - origin).Magnitude
-	local tracer = Effects.part(def.TracerColor, 0.06)
-	tracer.Size = Vector3.new(0.15, 0.15, length)
-	tracer.CFrame = CFrame.lookAt(origin, hitPosition) * CFrame.new(0, 0, -length / 2)
-	tracer.Parent = workspace
+		-- Tracer so everyone can see the shot.
+		local length = (hitPosition - origin).Magnitude
+		local tracer = Effects.part(def.TracerColor, 0.06)
+		tracer.Size = Vector3.new(0.15, 0.15, length)
+		tracer.CFrame = CFrame.lookAt(origin, hitPosition) * CFrame.new(0, 0, -length / 2)
+		tracer.Parent = workspace
+	end
 end
 
 local function fireMelee(player: Player, character: Model, root: BasePart, def)
@@ -250,7 +306,7 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 	if def.Kind == "Melee" then
 		fireMelee(player, character, root, def)
 	elseif Combat.isPosition(target) then
-		if def.Kind == "Hitscan" then
+		if def.Kind == "Hitscan" or def.Kind == "Heal" then
 			fireHitscan(player, character, def, target :: Vector3)
 		elseif def.Kind == "Projectile" then
 			fireProjectile(player, character, root, def, target :: Vector3)

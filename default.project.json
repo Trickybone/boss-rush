@@ -19,6 +19,15 @@
         },
         "ApplyVelocity": {
           "$className": "RemoteEvent"
+        },
+        "EquipWeapon": {
+          "$className": "RemoteEvent"
+        },
+        "RoundSummary": {
+          "$className": "RemoteEvent"
+        },
+        "BuyWeapon": {
+          "$className": "RemoteFunction"
         }
       }
     },

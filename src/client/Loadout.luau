@@ -1,0 +1,353 @@
+-- The weapon shop and loadout (button at bottom-left, or press L), plus
+-- the points summary shown after each round. Buying and equipping are
+-- checked by the server; this only shows the menu and sends requests.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Weapons = require(Shared:WaitForChild("Weapons"))
+local Rarities = require(Shared:WaitForChild("Rarities"))
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+
+local player = Players.LocalPlayer
+
+local Loadout = {}
+
+type Row = { name: string, price: number, button: TextButton }
+
+local GOLD = Color3.fromRGB(255, 200, 60)
+
+local function corner(parent: Instance, radius: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius)
+	c.Parent = parent
+end
+
+local function text(props: { [string]: any }): TextLabel
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Gotham
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextSize = 14
+	for key, value in props do
+		(label :: any)[key] = value
+	end
+	return label
+end
+
+local function statLine(weapon): string
+	local rate = string.format("%.1f/s", 1 / weapon.Cooldown)
+	if weapon.Kind == "Heal" then
+		return `Heals {weapon.Heal} · {weapon.Damage} dmg · {rate}`
+	elseif weapon.Pellets then
+		return `{weapon.Pellets} × {weapon.Damage} dmg · {rate}`
+	elseif weapon.Kind == "Projectile" then
+		return `{weapon.Damage} splash dmg · {rate}`
+	end
+	return `{weapon.Damage} dmg · {rate}`
+end
+
+local function priceOf(weapon): number
+	local rarity = Rarities[weapon.Rarity]
+	return weapon.Price or (rarity and rarity.Price) or 0
+end
+
+local function ownedSet(): { [string]: boolean }
+	local set = {}
+	local owned = player:GetAttribute("OwnedWeapons") or ""
+	for name in string.gmatch(owned, "[^,]+") do
+		set[name] = true
+	end
+	return set
+end
+
+-- Weapon names sorted by their Order field.
+local function sortedWeaponNames(): { string }
+	local names = {}
+	for name in Weapons do
+		table.insert(names, name)
+	end
+	table.sort(names, function(a, b)
+		return (Weapons[a].Order or 99) < (Weapons[b].Order or 99)
+	end)
+	return names
+end
+
+function Loadout.start()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "Loadout"
+	gui.ResetOnSpawn = false
+	gui.Parent = player:WaitForChild("PlayerGui")
+
+	-- Opens the menu.
+	local openButton = Instance.new("TextButton")
+	openButton.AnchorPoint = Vector2.new(0, 1)
+	openButton.Position = UDim2.new(0, 12, 1, -12)
+	openButton.Size = UDim2.new(0, 130, 0, 40)
+	openButton.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+	openButton.Font = Enum.Font.GothamBold
+	openButton.TextColor3 = Color3.new(1, 1, 1)
+	openButton.TextSize = 16
+	openButton.Text = "Shop [L]"
+	corner(openButton, 8)
+	openButton.Parent = gui
+
+	-- The menu itself.
+	local panel = Instance.new("Frame")
+	panel.AnchorPoint = Vector2.new(0.5, 0.5)
+	panel.Position = UDim2.new(0.5, 0, 0.5, 0)
+	panel.Size = UDim2.new(0.9, 0, 0.8, 0)
+	panel.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
+	panel.Visible = false
+	corner(panel, 12)
+	panel.Parent = gui
+
+	local sizeLimit = Instance.new("UISizeConstraint")
+	sizeLimit.MaxSize = Vector2.new(540, 470)
+	sizeLimit.Parent = panel
+
+	text({
+		Position = UDim2.new(0, 20, 0, 12),
+		Size = UDim2.new(0.5, 0, 0, 30),
+		Font = Enum.Font.GothamBold,
+		TextSize = 22,
+		Text = "Weapon Shop",
+	}).Parent = panel
+
+	local pointsLabel = text({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -60, 0, 14),
+		Size = UDim2.new(0, 200, 0, 28),
+		Font = Enum.Font.GothamBold,
+		TextSize = 18,
+		TextColor3 = GOLD,
+		TextXAlignment = Enum.TextXAlignment.Right,
+	})
+	pointsLabel.Parent = panel
+
+	-- Hints, and the result of the last purchase.
+	local message = text({
+		Position = UDim2.new(0, 20, 0, 42),
+		Size = UDim2.new(1, -40, 0, 20),
+		TextColor3 = Color3.fromRGB(170, 170, 180),
+	})
+	message.Parent = panel
+	local DEFAULT_MESSAGE = "Earn points each round. Your equipped weapon is given when a round starts."
+	message.Text = DEFAULT_MESSAGE
+
+	local closeButton = Instance.new("TextButton")
+	closeButton.Position = UDim2.new(1, -48, 0, 12)
+	closeButton.Size = UDim2.new(0, 34, 0, 34)
+	closeButton.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
+	closeButton.Font = Enum.Font.GothamBold
+	closeButton.TextColor3 = Color3.new(1, 1, 1)
+	closeButton.TextSize = 18
+	closeButton.Text = "X"
+	corner(closeButton, 8)
+	closeButton.Parent = panel
+
+	local list = Instance.new("ScrollingFrame")
+	list.Position = UDim2.new(0, 12, 0, 72)
+	list.Size = UDim2.new(1, -24, 1, -84)
+	list.BackgroundTransparency = 1
+	list.BorderSizePixel = 0
+	list.ScrollBarThickness = 6
+	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	list.CanvasSize = UDim2.new()
+	list.Parent = panel
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 8)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = list
+
+	local rows: { Row } = {}
+	local buying = false
+
+	local function refresh()
+		local owned = ownedSet()
+		local equipped = player:GetAttribute("EquippedWeapon")
+		local points = player:GetAttribute("Points") or 0
+		pointsLabel.Text = `{points} points`
+		for _, row in rows do
+			local button = row.button
+			if row.name == equipped then
+				button.Text = "Equipped"
+				button.BackgroundColor3 = Color3.fromRGB(40, 140, 70)
+				button.AutoButtonColor = false
+			elseif owned[row.name] then
+				button.Text = "Equip"
+				button.BackgroundColor3 = Color3.fromRGB(60, 90, 160)
+				button.AutoButtonColor = true
+			elseif points >= row.price then
+				button.Text = `Buy · {row.price}`
+				button.BackgroundColor3 = Color3.fromRGB(190, 140, 20)
+				button.AutoButtonColor = true
+			else
+				button.Text = `{row.price} pts`
+				button.BackgroundColor3 = Color3.fromRGB(55, 55, 62)
+				button.AutoButtonColor = false
+			end
+		end
+	end
+
+	local function onRowClicked(row: Row)
+		if ownedSet()[row.name] then
+			Remotes.EquipWeapon:FireServer(row.name)
+			return
+		end
+		if buying then
+			return
+		end
+		buying = true
+		local ok, success, reply = pcall(function()
+			return Remotes.BuyWeapon:InvokeServer(row.name)
+		end)
+		buying = false
+		if not ok then
+			message.Text = "Couldn't reach the shop. Try again."
+			message.TextColor3 = Color3.fromRGB(255, 110, 110)
+		else
+			message.Text = reply
+			message.TextColor3 = if success then Color3.fromRGB(120, 230, 140) else Color3.fromRGB(255, 110, 110)
+		end
+		refresh()
+	end
+
+	-- One row per weapon.
+	for index, name in sortedWeaponNames() do
+		local weapon = Weapons[name]
+		local rarity = Rarities[weapon.Rarity] or Rarities.Common
+
+		local rowFrame = Instance.new("Frame")
+		rowFrame.LayoutOrder = index
+		rowFrame.Size = UDim2.new(1, -10, 0, 64)
+		rowFrame.BackgroundColor3 = Color3.fromRGB(38, 38, 48)
+		corner(rowFrame, 8)
+		rowFrame.Parent = list
+
+		local stripe = Instance.new("Frame")
+		stripe.Size = UDim2.new(0, 6, 1, 0)
+		stripe.BackgroundColor3 = rarity.Color
+		stripe.BorderSizePixel = 0
+		corner(stripe, 3)
+		stripe.Parent = rowFrame
+
+		text({
+			Position = UDim2.new(0, 18, 0, 6),
+			Size = UDim2.new(1, -150, 0, 20),
+			Font = Enum.Font.GothamBold,
+			TextSize = 16,
+			TextColor3 = rarity.Color,
+			Text = `{name}  ·  {weapon.Rarity}`,
+		}).Parent = rowFrame
+
+		text({
+			Position = UDim2.new(0, 18, 0, 26),
+			Size = UDim2.new(1, -150, 0, 16),
+			TextSize = 13,
+			TextColor3 = Color3.fromRGB(200, 200, 210),
+			Text = weapon.Description or "",
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}).Parent = rowFrame
+
+		text({
+			Position = UDim2.new(0, 18, 0, 42),
+			Size = UDim2.new(1, -150, 0, 16),
+			TextSize = 12,
+			TextColor3 = Color3.fromRGB(150, 150, 160),
+			Text = statLine(weapon),
+		}).Parent = rowFrame
+
+		local button = Instance.new("TextButton")
+		button.AnchorPoint = Vector2.new(1, 0.5)
+		button.Position = UDim2.new(1, -10, 0.5, 0)
+		button.Size = UDim2.new(0, 118, 0, 36)
+		button.Font = Enum.Font.GothamBold
+		button.TextSize = 14
+		button.TextColor3 = Color3.new(1, 1, 1)
+		corner(button, 8)
+		button.Parent = rowFrame
+
+		local row: Row = { name = name, price = priceOf(weapon), button = button }
+		button.Activated:Connect(function()
+			onRowClicked(row)
+		end)
+		table.insert(rows, row)
+	end
+
+	local function toggle()
+		panel.Visible = not panel.Visible
+		if panel.Visible then
+			message.Text = DEFAULT_MESSAGE
+			message.TextColor3 = Color3.fromRGB(170, 170, 180)
+			refresh()
+		end
+	end
+
+	openButton.Activated:Connect(toggle)
+	closeButton.Activated:Connect(toggle)
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if not gameProcessed and input.KeyCode == Enum.KeyCode.L then
+			toggle()
+		end
+	end)
+	player:GetAttributeChangedSignal("OwnedWeapons"):Connect(refresh)
+	player:GetAttributeChangedSignal("EquippedWeapon"):Connect(refresh)
+	player:GetAttributeChangedSignal("Points"):Connect(refresh)
+	refresh()
+
+	-- Points summary after each round.
+	local summary = Instance.new("Frame")
+	summary.AnchorPoint = Vector2.new(0.5, 0)
+	summary.Position = UDim2.new(0.5, 0, 0.42, 0)
+	summary.Size = UDim2.new(0, 360, 0, 100)
+	summary.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
+	summary.Visible = false
+	corner(summary, 12)
+	summary.Parent = gui
+
+	local summaryStroke = Instance.new("UIStroke")
+	summaryStroke.Thickness = 3
+	summaryStroke.Color = GOLD
+	summaryStroke.Parent = summary
+
+	local summaryTotal = text({
+		Position = UDim2.new(0, 0, 0, 10),
+		Size = UDim2.new(1, 0, 0, 40),
+		Font = Enum.Font.GothamBold,
+		TextSize = 30,
+		TextColor3 = GOLD,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	summaryTotal.Parent = summary
+
+	local summaryBreakdown = text({
+		Position = UDim2.new(0, 10, 0, 52),
+		Size = UDim2.new(1, -20, 0, 40),
+		TextSize = 14,
+		TextColor3 = Color3.fromRGB(210, 210, 220),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextWrapped = true,
+	})
+	summaryBreakdown.Parent = summary
+
+	local summaryToken = 0
+	Remotes.RoundSummary.OnClientEvent:Connect(function(points: number, breakdown: string)
+		summaryTotal.Text = `+{points} points`
+		summaryBreakdown.Text = breakdown
+		summary.Visible = true
+		summaryToken += 1
+		local myToken = summaryToken
+		task.delay(6, function()
+			if summaryToken == myToken then
+				summary.Visible = false
+			end
+		end)
+	end)
+end
+
+return Loadout

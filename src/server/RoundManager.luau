@@ -17,6 +17,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Combat = require(script.Parent.Combat)
 local BossAbilities = require(script.Parent.BossAbilities)
+local PlayerData = require(script.Parent.PlayerData)
+local Weapons = require(Shared.Weapons)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local RoundManager = {}
@@ -125,7 +127,8 @@ local function setUpFighter(player: Player)
 	if not character then
 		return
 	end
-	local tool = Combat.makeTool("Blaster", "Click or hold to shoot")
+	local weaponName = PlayerData.getEquipped(player)
+	local tool = Combat.makeTool(weaponName, Weapons[weaponName].Description)
 	tool.Parent = player.Backpack
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
@@ -134,6 +137,33 @@ local function setUpFighter(player: Player)
 end
 
 local lastBoss: Player? = nil
+
+-- Points a player earned this round, and a readable breakdown.
+local function roundPoints(player: Player, isBoss: boolean, won: boolean): (number, string)
+	local stats = Combat.stats[player] or { Damage = 0, Healing = 0, Kills = 0 }
+	local rules = Config.Points
+	local total = 0
+	local parts = {}
+	local function add(label: string, amount: number)
+		amount = math.floor(amount)
+		if amount > 0 then
+			total += amount
+			table.insert(parts, `{label} {amount}`)
+		end
+	end
+	add("damage", stats.Damage * rules.PerDamage)
+	add("healing", stats.Healing * rules.PerHeal)
+	if isBoss then
+		add("kills", stats.Kills * rules.FighterKillBonus)
+	else
+		add("boss kill", stats.Kills * rules.BossKillBonus)
+	end
+	add("played", rules.Participation)
+	if won then
+		add("win", rules.WinBonus)
+	end
+	return total, table.concat(parts, ", ")
+end
 
 local function pickBoss(candidates: { Player }): Player
 	-- Avoid giving the same person the boss twice in a row.
@@ -176,6 +206,7 @@ local function runRound()
 	end
 
 	setState("Starting")
+	Combat.stats = {}
 	Combat.bossPlayer = boss
 	Combat.bossDef = def
 	ReplicatedStorage:SetAttribute("BossUserId", boss.UserId)
@@ -232,7 +263,23 @@ local function runRound()
 		announce(`Time's up! {def.DisplayName} wins!`)
 	end
 	lastBoss = boss
-	task.wait(Config.EndScreenTime)
+
+	-- Wins and points, a moment after the result is announced.
+	task.wait(1.5)
+	local fightersWon = result == "PlayersWin"
+	for _, player in participants do
+		if player.Parent then
+			local isBoss = player == boss
+			local won = if isBoss then not fightersWon else fightersWon
+			if won then
+				PlayerData.addWin(player)
+			end
+			local points, breakdown = roundPoints(player, isBoss, won)
+			PlayerData.addPoints(player, points)
+			Remotes.RoundSummary:FireClient(player, points, breakdown, won)
+		end
+	end
+	task.wait(math.max(0, Config.EndScreenTime - 1.5))
 end
 
 local function cleanUpRound()
