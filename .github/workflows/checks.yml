@@ -1,0 +1,31 @@
+# Runs the project's checks on GitHub every time anyone pushes to any
+# branch, and on every pull request. Results show in the repo's Actions tab
+# and as a green tick / red cross next to each commit.
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    name: Build and tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      # Installs the exact tool versions pinned in rokit.toml (Rojo, Lune).
+      # setup-rokit has no "v0" major tag, so it is pinned to a release.
+      - name: Install Rojo and Lune
+        uses: CompeyDev/setup-rokit@v0.2.1
+        with:
+          cache: true
+
+      # Builds to a throwaway file. Never build to boss-rush.rbxl: that
+      # would erase the map.
+      - name: Build check
+        run: rojo build -o check.rbxl
+
+      - name: Automated tests
+        run: lune run tests
