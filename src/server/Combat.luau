@@ -97,8 +97,9 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 			return false -- dev god mode
 		end
 		victimName = victim.DisplayName
-	elseif model and model:GetAttribute("DevDummy") then
-		-- Dev training dummy: hurt by the team it's an enemy of.
+	elseif model and model:GetAttribute("DummyTeam") then
+		-- An NPC (dev training dummy or boss minion): hurt by anyone not on
+		-- the team it belongs to.
 		if attacker.Team and attacker.Team.Name == model:GetAttribute("DummyTeam") then
 			return false
 		end
@@ -114,7 +115,10 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	local killed = humanoid.Health <= 0
 	local stats = statsFor(attacker)
 	stats.Damage += dealt
-	if killed then
+	-- Minion kills don't count as kills (that would pay the boss-kill bonus)
+	-- and stay out of the kill feed so it doesn't fill up with them.
+	local isMinion = model ~= nil and model:GetAttribute("Minion") == true
+	if killed and not isMinion then
 		stats.Kills += 1
 		Remotes.KillFeed:FireAllClients(attacker.DisplayName, victimName, attacker == Combat.bossPlayer)
 	end

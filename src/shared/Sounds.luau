@@ -14,18 +14,19 @@
 
 local Sounds = {
 	-- Fighter weapons (names must match Weapons.luau).
-	Blaster = { Id = "", Volume = 0.5 },
-	SMG = { Id = "", Volume = 0.35 },
-	Shotgun = { Id = "", Volume = 0.7 },
-	Rifle = { Id = "", Volume = 0.5 },
-	["Medic Beam"] = { Id = "", Volume = 0.3 },
-	Sniper = { Id = "", Volume = 0.8 },
-	["Rocket Launcher"] = { Id = "", Volume = 0.7 },
+	Blaster = { Id = "rbxassetid://9118792325", Volume = 0.5 }, -- Sci- Fi Weapon 9
+	SMG = { Id = "rbxassetid://9113181885", Volume = 0.3 }, -- Assault Rifle 23
+	Shotgun = { Id = "rbxassetid://9112913564", Volume = 0.7 }, -- 12 Gauge Shotgun 9
+	Rifle = { Id = "rbxassetid://9113180934", Volume = 0.45 }, -- Assault Rifle 13
+	["Medic Beam"] = { Id = "rbxassetid://9113397314", Volume = 0.25 }, -- Beeps Light Shimmering 5
+	Sniper = { Id = "rbxassetid://9118173988", Volume = 0.8 }, -- Rifle Single Shots 3
+	["Rocket Launcher"] = { Id = "rbxassetid://9118591176", Volume = 0.7 }, -- Rocket Amateur Model Ignite Quick Burn 1
 
 	-- Boss attacks and abilities.
-	Smash = { Id = "", Volume = 0.8 },
-	Fireball = { Id = "", Volume = 0.6 },
-	Warning = { Id = "", Volume = 0.6 }, -- when a warning circle appears
+	Smash = { Id = "rbxassetid://9120729007", Volume = 0.8 }, -- Whoosh Heavy Punches 3
+	Fireball = { Id = "rbxassetid://9114446852", Volume = 0.6 }, -- Fire Whoosh 15
+	-- Warning plays when a warning circle appears.
+	Warning = { Id = "rbxassetid://9113085665", Volume = 0.5 }, -- Alarm Buzzer 3
 
 	-- The Brute.
 	-- Slam: a heavy rock-on-ground crunch when the shockwave hits (Leap's
@@ -47,20 +48,20 @@ local Sounds = {
 	Explosion = { Id = "rbxasset://sounds/impact_explosion_03.mp3", Volume = 0.8 }, -- built into Roblox
 
 	-- Feedback (only you hear these).
-	Hit = { Id = "", Volume = 0.4 }, -- your shot hit
-	Kill = { Id = "", Volume = 0.6 }, -- your hit was a kill
-	Heal = { Id = "", Volume = 0.3 }, -- you healed a teammate
+	Hit = { Id = "rbxassetid://9119717950", Volume = 0.4 }, -- your shot hit. Switch Clicks Metallic Dull Pops 7
+	Kill = { Id = "rbxassetid://9126073001", Volume = 0.6 }, -- your hit was a kill. Synth Sparkle Tone High Pitch Bell Tone Ding 4
+	Heal = { Id = "rbxassetid://9126085292", Volume = 0.3 }, -- you healed a teammate. Synth Tone High Pitch Short Waa Tone Swell Ui 13
 
 	-- Round events (everyone hears these).
-	CountdownBeep = { Id = "", Volume = 0.5 },
-	RoundStart = { Id = "", Volume = 0.7 },
-	BossLow = { Id = "", Volume = 0.7 },
+	CountdownBeep = { Id = "rbxassetid://9113880475", Volume = 0.5 }, -- Computer Keyboard Beep 3
+	RoundStart = { Id = "rbxassetid://9114631036", Volume = 0.7 }, -- Gong Whoosh 1
+	BossLow = { Id = "rbxassetid://9119662934", Volume = 0.6 }, -- Submarine Alarm Klaxon 6
 
 	-- Music (loops) and end-of-round stings.
-	LobbyMusic = { Id = "", Volume = 0.25 },
-	FightMusic = { Id = "", Volume = 0.3 },
-	WinSting = { Id = "", Volume = 0.6 },
-	LoseSting = { Id = "", Volume = 0.6 },
+	LobbyMusic = { Id = "rbxassetid://80257380636383", Volume = 0.25 }, -- Game Lobby (APM, 3 min)
+	FightMusic = { Id = "rbxassetid://1837301451", Volume = 0.3 }, -- Epic Battle Simulator (APM, 4 min)
+	WinSting = { Id = "rbxassetid://1836473422", Volume = 0.6 }, -- Victory Fanfare Sting (APM)
+	LoseSting = { Id = "rbxassetid://9040342373", Volume = 0.6 }, -- Game Over Sting 1 (APM)
 }
 
 return Sounds

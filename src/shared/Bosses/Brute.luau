@@ -2,7 +2,7 @@
 -- manager can pick at random: copy this file to add another.
 --
 -- Ability Kinds available (see src/server/BossAbilities.luau):
---   Slam, Charge, Leap, Blink, Meteor
+--   Slam, Charge, Leap, Blink, Meteor, Summon
 -- BusyTime = seconds the boss can't attack or use another ability after
 -- using this one (defaults to WindUp).
 
