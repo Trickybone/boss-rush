@@ -76,7 +76,7 @@ function BossIntro.start()
 	-- On a phone in landscape the announcement and kill feed sit lower
 	-- (see HUD.luau, Feedback.luau), so the banner moves down to stay clear.
 	Responsive.onResize(function(screen)
-		local y = if screen.Y < Responsive.SMALL_HEIGHT then 0.6 else 0.42
+		local y = if screen.Y < Responsive.SMALL_HEIGHT then 0.64 else 0.42
 		banner.Position = UDim2.new(0.5, 0, y, 0)
 	end)
 	banner.BackgroundColor3 = Color3.new(0, 0, 0)

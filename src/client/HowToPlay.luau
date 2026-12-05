@@ -15,12 +15,18 @@ local ACCENT = Color3.fromRGB(255, 200, 60)
 
 -- Shared look for the small round buttons on the left (also used by
 -- Settings.luau, so the two buttons match).
-function HowToPlay.sideButton(gui: ScreenGui, text: string, offsetY: number): TextButton
+-- `offsetY` places it on computers; `touchRow` on phones and tablets (see
+-- Responsive.leftRow).
+function HowToPlay.sideButton(gui: ScreenGui, text: string, offsetY: number, touchRow: number): TextButton
 	local button = Instance.new("TextButton")
 	button.Name = `{text}Button`
-	button.AnchorPoint = Vector2.new(0, 0.5)
-	-- Above the DEV button (which sits at the middle of the left edge).
-	button.Position = UDim2.new(0, 12, 0.5, offsetY)
+	if Responsive.touchOnly() then
+		button.AnchorPoint, button.Position = Responsive.leftRow(touchRow, 12)
+	else
+		button.AnchorPoint = Vector2.new(0, 0.5)
+		-- Above the DEV button (which sits at the middle of the left edge).
+		button.Position = UDim2.new(0, 12, 0.5, offsetY)
+	end
 	button.Size = UDim2.new(0, 46, 0, 46) -- big enough to tap on a phone
 	button.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
 	button.BackgroundTransparency = 0.1
@@ -103,7 +109,7 @@ function HowToPlay.start()
 	gui.DisplayOrder = 5 -- above the HUD, below the DEV panel
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	local openButton = HowToPlay.sideButton(gui, "?", -64)
+	local openButton = HowToPlay.sideButton(gui, "?", -64, 1)
 
 	local panel = Instance.new("Frame")
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)

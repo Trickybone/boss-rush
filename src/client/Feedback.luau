@@ -133,7 +133,7 @@ function Feedback.start()
 			-- Below the status bar, boss bar and DEV MODE label (they end at
 			-- 106), and on phones also below the one-line announcement.
 			local inset = GuiService:GetGuiInset()
-			feed.Position = UDim2.new(1, -12, 0, inset.Y + (if small then 140 else 112))
+			feed.Position = UDim2.new(1, -12, 0, inset.Y + (if small then 146 else 112))
 		else
 			feed.Position = UDim2.new(1, -12, 0, 60)
 		end

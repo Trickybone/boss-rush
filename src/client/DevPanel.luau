@@ -94,8 +94,14 @@ local entries: { Entry } = {
 
 local function buildPanel(gui: ScreenGui)
 	local openButton = Instance.new("TextButton")
-	openButton.AnchorPoint = Vector2.new(0, 0.5)
-	openButton.Position = UDim2.new(0, 12, 0.5, 0)
+	local touch = Responsive.touchOnly()
+	if touch then
+		-- Beside the Shop button, clear of the thumbstick (see Responsive.leftRow).
+		openButton.AnchorPoint, openButton.Position = Responsive.leftRow(2, 86)
+	else
+		openButton.AnchorPoint = Vector2.new(0, 0.5)
+		openButton.Position = UDim2.new(0, 12, 0.5, 0)
+	end
 	openButton.Size = UDim2.new(0, 60, 0, Responsive.tapSize(34))
 	openButton.BackgroundColor3 = Color3.fromRGB(150, 30, 30)
 	openButton.Font = Enum.Font.GothamBlack
@@ -107,7 +113,7 @@ local function buildPanel(gui: ScreenGui)
 
 	local panel = Instance.new("Frame")
 	panel.AnchorPoint = Vector2.new(0, 0.5)
-	panel.Position = UDim2.new(0, 82, 0.5, 0)
+	panel.Position = UDim2.new(0, if touch then 156 else 82, 0.5, 0) -- right of the DEV button
 	panel.Size = UDim2.new(0, 270, 0.75, 0)
 	panel.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
 	panel.BackgroundTransparency = 0.05
@@ -227,6 +233,10 @@ local function buildIndicator(gui: ScreenGui)
 	local label = Instance.new("TextLabel")
 	label.AnchorPoint = Vector2.new(0.5, 0)
 	label.Position = UDim2.new(0.5, 0, 0, 84)
+	-- A little more room under the boss bar on phones.
+	Responsive.onResize(function(screen)
+		label.Position = UDim2.new(0.5, 0, 0, if screen.Y < Responsive.SMALL_HEIGHT then 88 else 84)
+	end)
 	-- Up to 420 wide, narrower on small phones (it sits under the boss bar).
 	label.Size = UDim2.new(1, -24, 0, 22)
 	label.BackgroundColor3 = Color3.fromRGB(150, 30, 30)

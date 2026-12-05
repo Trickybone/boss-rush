@@ -20,6 +20,10 @@ type Slot = { ability: any, overlay: TextLabel, button: TextButton }
 local currentBossId: string? = nil
 local slots: { Slot } = {}
 local bar: Frame
+local layout: UIListLayout
+-- Which layout the buttons have now ("" = not set yet), so it's only
+-- changed when the device or screen size changes.
+local layoutKey = ""
 
 -- Where the boss is aiming. With a mouse, that's the cursor. On a touch
 -- screen the finger is on the ability button, so mouse.Hit would point at
@@ -87,6 +91,12 @@ local function buildBar(def)
 		button.TextSize = 16
 		button.TextWrapped = true
 		button.Text = buttonText(ability)
+		-- Only used on touch screens, where the buttons are smaller and the
+		-- text shrinks to fit (TextScaled is switched on by applyLayout).
+		local textLimit = Instance.new("UITextSizeConstraint")
+		textLimit.MaxTextSize = 16
+		textLimit.MinTextSize = 8
+		textLimit.Parent = button
 		local corner = Instance.new("UICorner")
 		corner.CornerRadius = UDim.new(0, 10)
 		corner.Parent = button
@@ -110,17 +120,60 @@ local function buildBar(def)
 		end)
 		-- Hovering shows what the ability does. Not on touch screens: a tap
 		-- counts as hovering, and the description would stay stuck there.
-		if not Responsive.touchOnly() then
-			button.MouseEnter:Connect(function()
+		button.MouseEnter:Connect(function()
+			if not Responsive.touchOnly() then
 				button.Text = ability.Description or ability.Name
-			end)
-			button.MouseLeave:Connect(function()
-				button.Text = buttonText(ability)
-			end)
-		end
+			end
+		end)
+		button.MouseLeave:Connect(function()
+			button.Text = buttonText(ability)
+		end)
 
 		button.Parent = bar
 		table.insert(slots, { ability = ability, overlay = overlay, button = button })
+	end
+	layoutKey = "" -- new buttons: size them in the next applyLayout
+end
+
+-- Computers: a centred row above the tool hotbar. Phones and tablets: a
+-- row just left of Roblox's jump button, where the right thumb is, so the
+-- buttons don't cover the boss and the view in the middle of the screen.
+local function applyLayout()
+	local touch = Responsive.touchOnly()
+	local screen = Responsive.viewport()
+	-- Roblox's jump button is smaller on phones (shortest side 500 or less).
+	local phone = math.min(screen.X, screen.Y) <= 500
+	local key = `{touch} {phone}`
+	if key == layoutKey then
+		return
+	end
+	layoutKey = key
+
+	local buttonSize: Vector2
+	if not touch then
+		buttonSize = Vector2.new(96, 76)
+		bar.AnchorPoint = Vector2.new(0.5, 1)
+		bar.Position = UDim2.new(0.5, 0, 1, -90) -- above the tool hotbar
+		layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		layout.Padding = UDim.new(0, 12)
+	else
+		-- The jump button's size, its distance from the right edge and its
+		-- top's distance from the bottom edge (Roblox's TouchGui values).
+		-- Our row ends 10 points left of it, bottoms lined up.
+		local jumpSize = if phone then 70 else 120
+		local jumpRight = if phone then 95 else 170
+		local jumpTop = if phone then 90 else 210
+		buttonSize = if phone then Vector2.new(60, 52) else Vector2.new(80, 64)
+		bar.AnchorPoint = Vector2.new(1, 1)
+		bar.Position = UDim2.new(1, -(jumpRight + 10), 1, -(jumpTop - jumpSize))
+		layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+		layout.Padding = UDim.new(0, 8)
+	end
+	bar.Size = UDim2.new(0, 330, 0, buttonSize.Y)
+	for _, slot in slots do
+		slot.button.Size = UDim2.new(0, buttonSize.X, 0, buttonSize.Y)
+		slot.button.TextScaled = touch
+		slot.button.Text = buttonText(slot.ability)
 	end
 end
 
@@ -133,6 +186,7 @@ local function refresh()
 		end
 	end
 	bar.Visible = id ~= nil
+	applyLayout()
 
 	for _, slot in slots do
 		local left = cooldownLeft(slot.ability)
@@ -147,18 +201,13 @@ function BossControls.start()
 	gui.ResetOnSpawn = false
 	gui.Parent = player:WaitForChild("PlayerGui")
 
-	bar = Instance.new("Frame")
-	bar.AnchorPoint = Vector2.new(0.5, 1)
-	bar.Position = UDim2.new(0.5, 0, 1, -90) -- above the tool hotbar
-	bar.Size = UDim2.new(0, 330, 0, 76)
+	bar = Instance.new("Frame") -- placed and sized by applyLayout
 	bar.BackgroundTransparency = 1
 	bar.Visible = false
 	bar.Parent = gui
 
-	local layout = Instance.new("UIListLayout")
+	layout = Instance.new("UIListLayout")
 	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	layout.Padding = UDim.new(0, 12)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = bar
 

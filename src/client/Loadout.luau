@@ -86,11 +86,9 @@ function Loadout.start()
 	local openButton = Instance.new("TextButton")
 	if Responsive.touchOnly() then
 		-- Phones and tablets have Roblox's thumbstick in the bottom-left
-		-- corner, so the button joins the gear, ? and DEV buttons on the
-		-- left edge instead, just below DEV. Narrow enough not to sit under
-		-- the DEV panel when it's open.
-		openButton.AnchorPoint = Vector2.new(0, 0.5)
-		openButton.Position = UDim2.new(0, 12, 0.5, 62)
+		-- corner, so the button joins the gear and ? buttons at the top of
+		-- the left edge instead.
+		openButton.AnchorPoint, openButton.Position = Responsive.leftRow(2, 12)
 		openButton.Size = UDim2.new(0, 66, 0, 46)
 	else
 		openButton.AnchorPoint = Vector2.new(0, 1)
@@ -332,7 +330,7 @@ function Loadout.start()
 	summary.Position = UDim2.new(0.5, 0, 0.42, 0)
 	-- Lower on phones in landscape, clear of the announcement and kill feed.
 	Responsive.onResize(function(screen)
-		local y = if screen.Y < Responsive.SMALL_HEIGHT then 0.6 else 0.42
+		local y = if screen.Y < Responsive.SMALL_HEIGHT then 0.64 else 0.42
 		summary.Position = UDim2.new(0.5, 0, y, 0)
 	end)
 	summary.Size = UDim2.new(0, 360, 0, 100)

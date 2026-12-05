@@ -13,16 +13,30 @@ Responsive.TAP = 44
 -- Below this height (in points) the screen is a phone in landscape.
 Responsive.SMALL_HEIGHT = 500
 
--- True on phones and tablets without a keyboard, where hints like "[Q]"
--- mean nothing.
+-- True on phones and tablets, where hints like "[Q]" mean nothing: a touch
+-- screen with no keyboard, or one that was last used by touch (Studio's
+-- device emulator, and some phones, also report a keyboard).
 function Responsive.touchOnly(): boolean
-	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	if not UserInputService.TouchEnabled then
+		return false
+	end
+	return not UserInputService.KeyboardEnabled
+		or UserInputService:GetLastInputType() == Enum.UserInputType.Touch
 end
 
 -- A button height: unchanged on computers (touchscreen laptops included),
 -- at least TAP on phones and tablets.
 function Responsive.tapSize(height: number): number
 	return if Responsive.touchOnly() then math.max(height, Responsive.TAP) else height
+end
+
+-- On phones and tablets the round buttons on the left (gear, ?, Shop,
+-- DEV) go in rows from the top, clear of Roblox's thumbstick in the lower
+-- left: row 0 is gear, 1 is ?, 2 is Shop with DEV beside it. Returns the
+-- AnchorPoint and Position for a button in that row, `x` points from the
+-- left edge.
+function Responsive.leftRow(row: number, x: number): (Vector2, UDim2)
+	return Vector2.new(0, 0), UDim2.new(0, x, 0, 8 + row * 54)
 end
 
 function Responsive.viewport(): Vector2

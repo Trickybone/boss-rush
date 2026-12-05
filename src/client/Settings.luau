@@ -161,7 +161,7 @@ function Settings.start()
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	-- Gear symbol; sits above the "?" button.
-	local openButton = HowToPlay.sideButton(gui, "⚙", -126)
+	local openButton = HowToPlay.sideButton(gui, "⚙", -126, 0)
 
 	local panel = Instance.new("Frame")
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
