@@ -94,15 +94,6 @@ local entries: { Entry } = {
 
 local function buildPanel(gui: ScreenGui)
 	local openButton = Instance.new("TextButton")
-	local touch = Responsive.touchOnly()
-	if touch then
-		-- Beside the Shop button, clear of the thumbstick (see Responsive.leftRow).
-		openButton.AnchorPoint, openButton.Position = Responsive.leftRow(2, 86)
-	else
-		openButton.AnchorPoint = Vector2.new(0, 0.5)
-		openButton.Position = UDim2.new(0, 12, 0.5, 0)
-	end
-	openButton.Size = UDim2.new(0, 60, 0, Responsive.tapSize(34))
 	openButton.BackgroundColor3 = Color3.fromRGB(150, 30, 30)
 	openButton.Font = Enum.Font.GothamBlack
 	openButton.TextColor3 = Color3.new(1, 1, 1)
@@ -113,7 +104,20 @@ local function buildPanel(gui: ScreenGui)
 
 	local panel = Instance.new("Frame")
 	panel.AnchorPoint = Vector2.new(0, 0.5)
-	panel.Position = UDim2.new(0, if touch then 156 else 82, 0.5, 0) -- right of the DEV button
+	-- Placed now and whenever the player switches between touch and
+	-- keyboard/mouse; the panel always sits right of the DEV button.
+	Responsive.onInputChanged(function(touch)
+		if touch then
+			-- Beside the Shop button, clear of the thumbstick (see Responsive.leftRow).
+			openButton.AnchorPoint, openButton.Position = Responsive.leftRow(2, 86)
+			openButton.Size = UDim2.new(0, 60, 0, Responsive.TAP)
+		else
+			openButton.AnchorPoint = Vector2.new(0, 0.5)
+			openButton.Position = UDim2.new(0, 12, 0.5, 0)
+			openButton.Size = UDim2.new(0, 60, 0, 34)
+		end
+		panel.Position = UDim2.new(0, if touch then 156 else 82, 0.5, 0)
+	end)
 	panel.Size = UDim2.new(0, 270, 0.75, 0)
 	panel.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
 	panel.BackgroundTransparency = 0.05

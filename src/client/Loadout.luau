@@ -84,22 +84,25 @@ function Loadout.start()
 
 	-- Opens the menu.
 	local openButton = Instance.new("TextButton")
-	if Responsive.touchOnly() then
-		-- Phones and tablets have Roblox's thumbstick in the bottom-left
-		-- corner, so the button joins the gear and ? buttons at the top of
-		-- the left edge instead.
-		openButton.AnchorPoint, openButton.Position = Responsive.leftRow(2, 12)
-		openButton.Size = UDim2.new(0, 66, 0, 46)
-	else
-		openButton.AnchorPoint = Vector2.new(0, 1)
-		openButton.Position = UDim2.new(0, 12, 1, -12)
-		openButton.Size = UDim2.new(0, 130, 0, 40)
-	end
+	Responsive.onInputChanged(function(touch)
+		if touch then
+			-- Phones and tablets have Roblox's thumbstick in the bottom-left
+			-- corner, so the button joins the gear and ? buttons at the top
+			-- of the left edge instead.
+			openButton.AnchorPoint, openButton.Position = Responsive.leftRow(2, 12)
+			openButton.Size = UDim2.new(0, 66, 0, 46)
+			openButton.Text = "Shop"
+		else
+			openButton.AnchorPoint = Vector2.new(0, 1)
+			openButton.Position = UDim2.new(0, 12, 1, -12)
+			openButton.Size = UDim2.new(0, 130, 0, 40)
+			openButton.Text = "Shop [L]"
+		end
+	end)
 	openButton.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
 	openButton.Font = Enum.Font.GothamBold
 	openButton.TextColor3 = Color3.new(1, 1, 1)
 	openButton.TextSize = 16
-	openButton.Text = if Responsive.touchOnly() then "Shop" else "Shop [L]"
 	corner(openButton, 8)
 	openButton.Parent = gui
 

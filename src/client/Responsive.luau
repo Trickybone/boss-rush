@@ -13,15 +13,40 @@ Responsive.TAP = 44
 -- Below this height (in points) the screen is a phone in landscape.
 Responsive.SMALL_HEIGHT = 500
 
--- True on phones and tablets, where hints like "[Q]" mean nothing: a touch
--- screen with no keyboard, or one that was last used by touch (Studio's
--- device emulator, and some phones, also report a keyboard).
+-- True on phones and tablets, where hints like "[Q]" mean nothing.
+-- Roblox's PreferredInput says what the player is mainly using (Studio's
+-- device emulator and some phones also report a keyboard and mouse, so
+-- KeyboardEnabled alone isn't enough). pcall: if a Roblox version doesn't
+-- have PreferredInput, fall back to the older checks.
 function Responsive.touchOnly(): boolean
+	local ok, isTouch = pcall(function()
+		return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	end)
+	if ok then
+		return isTouch
+	end
 	if not UserInputService.TouchEnabled then
 		return false
 	end
 	return not UserInputService.KeyboardEnabled
 		or UserInputService:GetLastInputType() == Enum.UserInputType.Touch
+end
+
+-- Calls `callback(touchOnly)` now, and again whenever the player switches
+-- between touch and keyboard/mouse, so layouts and key hints follow.
+function Responsive.onInputChanged(callback: (boolean) -> ())
+	local ok, signal = pcall(function()
+		return UserInputService:GetPropertyChangedSignal("PreferredInput")
+	end)
+	local function update()
+		callback(Responsive.touchOnly())
+	end
+	if ok then
+		signal:Connect(update)
+	else
+		UserInputService.LastInputTypeChanged:Connect(update)
+	end
+	update()
 end
 
 -- A button height: unchanged on computers (touchscreen laptops included),

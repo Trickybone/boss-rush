@@ -20,13 +20,15 @@ local ACCENT = Color3.fromRGB(255, 200, 60)
 function HowToPlay.sideButton(gui: ScreenGui, text: string, offsetY: number, touchRow: number): TextButton
 	local button = Instance.new("TextButton")
 	button.Name = `{text}Button`
-	if Responsive.touchOnly() then
-		button.AnchorPoint, button.Position = Responsive.leftRow(touchRow, 12)
-	else
-		button.AnchorPoint = Vector2.new(0, 0.5)
-		-- Above the DEV button (which sits at the middle of the left edge).
-		button.Position = UDim2.new(0, 12, 0.5, offsetY)
-	end
+	Responsive.onInputChanged(function(touch)
+		if touch then
+			button.AnchorPoint, button.Position = Responsive.leftRow(touchRow, 12)
+		else
+			button.AnchorPoint = Vector2.new(0, 0.5)
+			-- Above the DEV button (which sits at the middle of the left edge).
+			button.Position = UDim2.new(0, 12, 0.5, offsetY)
+		end
+	end)
 	button.Size = UDim2.new(0, 46, 0, 46) -- big enough to tap on a phone
 	button.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
 	button.BackgroundTransparency = 0.1
