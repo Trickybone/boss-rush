@@ -36,10 +36,12 @@ type Context = {
 }
 
 local lastUsed: { [string]: number } = {}
--- When each player last got past the rate limit in onUseAbility.
-local lastRequest: { [Player]: number } = {}
+-- When each ability was last tried (rate limit in onUseAbility). Only
+-- the boss gets that far, so one table keyed by ability name is enough.
+local lastRequest: { [string]: number } = {}
 -- A failed ability (e.g. aimed over the void) spends no cooldown, so
--- without this a cheater could ask thousands of times a second.
+-- without this a cheater could ask thousands of times a second. Per
+-- ability, so pressing Q then E quickly still works.
 local REQUEST_COOLDOWN = 0.1
 
 local function flat(v: Vector3): Vector3
@@ -455,9 +457,6 @@ local function onUseAbility(player: Player, name: unknown, target: unknown)
 	if not Combat.enabled or player ~= Combat.bossPlayer then
 		return
 	end
-	if not Rules.throttle(lastRequest, player, os.clock(), REQUEST_COOLDOWN) then
-		return -- asking too fast
-	end
 	if typeof(name) ~= "string" or not Combat.isPosition(target) then
 		return
 	end
@@ -465,6 +464,9 @@ local function onUseAbility(player: Player, name: unknown, target: unknown)
 	local ability = def and findAbility(def, name)
 	if not ability then
 		return
+	end
+	if not Rules.throttle(lastRequest, name, os.clock(), REQUEST_COOLDOWN) then
+		return -- asking too fast
 	end
 	local handler = handlers[ability.Kind]
 	if not handler then
@@ -504,6 +506,7 @@ end
 -- Called when a new boss is set up: clears all cooldowns.
 function BossAbilities.reset(player: Player, def)
 	table.clear(lastUsed)
+	table.clear(lastRequest)
 	Combat.bossBusyUntil = 0
 	for _, ability in def.Abilities or {} do
 		player:SetAttribute(`CD_{ability.Name}`, 0)
@@ -512,9 +515,6 @@ end
 
 function BossAbilities.start()
 	Remotes.UseAbility.OnServerEvent:Connect(onUseAbility)
-	Players.PlayerRemoving:Connect(function(player)
-		lastRequest[player] = nil
-	end)
 end
 
 return BossAbilities

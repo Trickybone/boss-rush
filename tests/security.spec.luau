@@ -112,25 +112,31 @@ end)
 
 testkit.group("isInBounds")
 
--- A 200 x 40 x 200 arena centred at x=450 (like Frozen Ruins).
-local BOX = CFrame.new(450, 20, 0)
-local SIZE = Vector3.new(200, 40, 200)
+-- A 200 x 300 x 200 arena centred at x=450 (tall like Frozen Ruins, whose
+-- invisible walls reach y=300), with its spawns' tops at y=1.
+local BOX = CFrame.new(450, 150, 0)
+local SIZE = Vector3.new(200, 300, 200)
+local FLOOR = 1
+
+local function inBounds(position)
+	return Rules.isInBounds(BOX, SIZE, FLOOR, position)
+end
 
 test("inside the arena is in bounds", function()
-	expect.truthy(Rules.isInBounds(BOX, SIZE, Vector3.new(450, 5, 0)), "centre")
-	expect.truthy(Rules.isInBounds(BOX, SIZE, Vector3.new(550 + A.BoundsMargin - 1, 5, 0)), "just inside the margin")
+	expect.truthy(inBounds(Vector3.new(450, 5, 0)), "centre")
+	expect.truthy(inBounds(Vector3.new(550 + A.BoundsMargin - 1, 5, 0)), "just inside the margin")
 end)
 
 test("jumping or being launched up a bit is in bounds", function()
-	expect.truthy(Rules.isInBounds(BOX, SIZE, Vector3.new(450, 40 + A.BoundsHeight - 1, 0)))
+	expect.truthy(inBounds(Vector3.new(450, FLOOR + A.BoundsHeight - 1, 0)))
 end)
 
 test("far to the side, high in the sky or below the floor is out", function()
-	expect.falsy(Rules.isInBounds(BOX, SIZE, Vector3.new(0, 5, 0)), "back at the other arena")
-	expect.falsy(Rules.isInBounds(BOX, SIZE, Vector3.new(450, 40 + A.BoundsHeight + 1, 0)), "sky")
-	expect.falsy(Rules.isInBounds(BOX, SIZE, Vector3.new(450, -A.BoundsMargin - 1, 0)), "under the floor")
+	expect.falsy(inBounds(Vector3.new(0, 5, 0)), "back at the other arena")
+	expect.falsy(inBounds(Vector3.new(450, FLOOR + A.BoundsHeight + 1, 0)), "sky, though inside the tall walls")
+	expect.falsy(inBounds(Vector3.new(450, -A.BoundsMargin - 1, 0)), "under the floor")
 end)
 
 test("a NaN position is out of bounds", function()
-	expect.falsy(Rules.isInBounds(BOX, SIZE, Vector3.new(0 / 0, 0, 0)))
+	expect.falsy(inBounds(Vector3.new(0 / 0, 0, 0)))
 end)

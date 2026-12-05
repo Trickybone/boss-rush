@@ -159,10 +159,12 @@ function Rules.movedTooFar(from: Vector3, to: Vector3, walkSpeed: number, dt: nu
 	return not (sideways <= allowed)
 end
 
--- Is `position` inside a box (an arena Model's GetBoundingBox: centre
--- `boxCFrame`, size `boxSize`), with Config.AntiCheat.BoundsMargin extra
--- room sideways and below, and BoundsHeight above?
-function Rules.isInBounds(boxCFrame: CFrame, boxSize: Vector3, position: Vector3): boolean
+-- Is `position` inside the arena? The arena is a box (its Model's
+-- GetBoundingBox: centre `boxCFrame`, size `boxSize`) with
+-- Config.AntiCheat.BoundsMargin extra room sideways and below, and a
+-- ceiling BoundsHeight studs above `floorY` (the top of its highest
+-- Spawns part).
+function Rules.isInBounds(boxCFrame: CFrame, boxSize: Vector3, floorY: number, position: Vector3): boolean
 	local anti = Config.AntiCheat
 	local localPos = boxCFrame:PointToObjectSpace(position)
 	local half = boxSize / 2
@@ -170,7 +172,7 @@ function Rules.isInBounds(boxCFrame: CFrame, boxSize: Vector3, position: Vector3
 	return math.abs(localPos.X) <= half.X + margin
 		and math.abs(localPos.Z) <= half.Z + margin
 		and localPos.Y >= -half.Y - margin
-		and localPos.Y <= half.Y + anti.BoundsHeight
+		and position.Y <= floorY + anti.BoundsHeight
 end
 
 -- True for a real, finite Vector3 (rejects junk sent by exploiters).

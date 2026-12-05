@@ -86,12 +86,14 @@ local Config = {
 		-- excused. Too far = moved back to the last good spot.
 		SpeedTolerance = 1.5,
 		SpeedSlack = 20,
-		-- Arena bounds: anyone this far outside the arena Model's box
-		-- (BoundsMargin sideways and down, BoundsHeight above its top) for
-		-- OutOfBoundsTime seconds dies. Stops a boss hiding in the sky
-		-- until time runs out.
+		-- Arena bounds: anyone more than BoundsMargin studs outside the arena
+		-- Model's box (sideways or below), or more than BoundsHeight studs
+		-- above its highest Spawns part, for OutOfBoundsTime seconds dies.
+		-- Stops a boss hiding in the sky until time runs out. (The height is
+		-- measured from the spawns, not the box top: invisible walls make
+		-- the box very tall.)
 		BoundsMargin = 40,
-		BoundsHeight = 120,
+		BoundsHeight = 80,
 		OutOfBoundsTime = 3,
 	},
 }

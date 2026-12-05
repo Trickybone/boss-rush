@@ -34,13 +34,32 @@ local outsideSince: { [Player]: number } = {}
 -- the map has no Workspace.Arenas and rounds use Workspace.Spawns).
 local boxCFrame: CFrame? = nil
 local boxSize: Vector3? = nil
+local floorY = 0 -- top of the arena's highest Spawns part: the ceiling is measured from here
 
 -- Called by the round manager when the round's arena is chosen.
 function MovementCheck.setArena(arena: Model?)
-	if arena then
+	boxCFrame, boxSize = nil, nil
+	if not arena then
+		return
+	end
+	-- pcall: GetBoundingBox errors on an empty Model, and a broken arena
+	-- must never stop rounds. (No bounds check this round, then.)
+	local ok, err = pcall(function()
+		local spawns = arena:FindFirstChild("Spawns")
+		local highest = -math.huge
+		for _, part in if spawns then spawns:GetChildren() else {} do
+			if part:IsA("BasePart") then
+				highest = math.max(highest, part.Position.Y + part.Size.Y / 2)
+			end
+		end
+		if highest == -math.huge then
+			return -- no spawn parts: can't tell where the floor is
+		end
+		floorY = highest
 		boxCFrame, boxSize = arena:GetBoundingBox()
-	else
-		boxCFrame, boxSize = nil, nil
+	end)
+	if not ok then
+		warn("Couldn't measure the arena for the movement check:", err)
 	end
 end
 
@@ -73,7 +92,7 @@ local function checkPlayer(player: Player, now: number, dt: number)
 	end
 
 	-- 2. Arena bounds.
-	if boxCFrame and boxSize and not Rules.isInBounds(boxCFrame, boxSize, position) then
+	if boxCFrame and boxSize and not Rules.isInBounds(boxCFrame, boxSize, floorY, position) then
 		local since = outsideSince[player] or now
 		outsideSince[player] = since
 		if now - since >= Config.AntiCheat.OutOfBoundsTime then
