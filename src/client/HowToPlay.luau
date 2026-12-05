@@ -89,7 +89,7 @@ local function pages(): { { title: string, body: string } }
 			title = "Between rounds",
 			body = "• Vote for the next arena on the vote screen.\n"
 				.. "• Visit the shop to get ready for the next fight.\n\n"
-				.. "Press ? any time to see this again. Have fun!",
+				.. "Tap the ? button on the left any time to see this again. Have fun!",
 		},
 	}
 end

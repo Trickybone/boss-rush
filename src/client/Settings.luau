@@ -120,26 +120,33 @@ local function buildRow(panel: Frame, slider: Slider, order: number)
 			set((x - bar.AbsolutePosition.X) / width * 100)
 		end
 	end
-	local dragging = false
+	-- The press that started the drag (nil when not dragging). Remembering
+	-- it means lifting another finger (e.g. the one on the thumbstick)
+	-- doesn't end the drag.
+	local dragInput: InputObject? = nil
 	bar.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
+			dragInput = input
 			setFromX(input.Position.X)
 		end
 	end)
-	bar.InputChanged:Connect(function(input)
+	-- Follow the pointer anywhere on screen while dragging, so a fast drag
+	-- past the end of the bar still reaches 0% or 100%.
+	UserInputService.InputChanged:Connect(function(input)
+		if not dragInput then
+			return
+		end
+		local isTouchDrag = dragInput.UserInputType == Enum.UserInputType.Touch
 		if
-			dragging
-			and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch)
+			(isTouchDrag and input == dragInput)
+			or (not isTouchDrag and input.UserInputType == Enum.UserInputType.MouseMovement)
 		then
 			setFromX(input.Position.X)
 		end
 	end)
-	-- Listen for the release anywhere on screen, not just on the bar, so
-	-- letting go off the bar still ends the drag.
 	UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = false
+		if input == dragInput then
+			dragInput = nil
 		end
 	end)
 
@@ -150,11 +157,11 @@ function Settings.start()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Settings"
 	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 5
+	gui.DisplayOrder = 6 -- in front of the How to play screen if both are open
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	-- Gear symbol; sits above the "?" button.
-	local openButton = HowToPlay.sideButton(gui, "⚙", -116)
+	local openButton = HowToPlay.sideButton(gui, "⚙", -126)
 
 	local panel = Instance.new("Frame")
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
