@@ -1,0 +1,6 @@
+# Pinned command-line tools for this project, installed by Rokit
+# (https://github.com/rojo-rbx/rokit). Run `rokit install` in this folder
+# to get exactly these versions.
+
+[tools]
+lune = "lune-org/lune@0.11.2" # runs the automated tests: lune run tests

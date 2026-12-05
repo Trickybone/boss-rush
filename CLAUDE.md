@@ -65,6 +65,19 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
 
 - **Build check (any agent):** `rojo build -o "$TEMP/check.rbxl"` must succeed.
   There is no Luau type checker installed yet, so read your code carefully.
+- **Automated tests (any agent):** from the repo folder run `lune run tests`
+  (if `lune` isn't found, use `~/.rokit/bin/lune.exe run tests`). It must end
+  with `ALL TESTS PASSED` (exit code 0). Lune is pinned in `rokit.toml`; a
+  fresh computer gets it with `rokit install`.
+  - `tests/rules.spec.luau` tests `src/shared/Rules.luau`: prices, saved-data
+    sanitising, shop checks, round points, position validation.
+  - `tests/data.spec.luau` checks every weapon, rarity, boss and sound data
+    file has the fields the scripts need (a new boss is checked automatically;
+    ability Kinds are read from `BossAbilities.luau`).
+  - Tests can only load **pure** modules (no services, Instances or `task`).
+    To test new logic, put it in a pure module like `Rules.luau` and have the
+    game script call it. Add tests as `tests/<name>.spec.luau` (found
+    automatically). `tests/` is not synced into the game.
 - **Playtest (the owner, or the Studio agent):** `rojo serve`, connect in
   Studio, then start a test with **2 players** (one becomes the boss). Check
   the Output window for red errors in both the server and player windows.

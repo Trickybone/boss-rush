@@ -42,7 +42,7 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
 
 ## Before publishing
 
-- [ ] **Automated tests** (Code)
+- [ ] **Automated tests** (Code) [ready for review: automated-tests]
   Set up a Luau test framework so agents can check pure logic (points maths,
   shop rules, data sanitising) without a playtest.
 - [ ] **Badges** (Code + You)

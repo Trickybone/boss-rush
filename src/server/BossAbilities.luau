@@ -13,6 +13,7 @@
 -- when it starts) and ImpactSound (played when it hits). Each Kind has a
 -- default for both (Summon has no default ImpactSound).
 
+local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -258,21 +259,91 @@ local function nearestEnemy(from: Vector3): (Humanoid?, BasePart?)
 	return bestHumanoid, bestRoot
 end
 
--- The minion's brain: walk to the nearest enemy and hit it when close.
--- Stops when the minion dies, the round ends or the boss changes.
+-- How minions find their way around walls, crates and pillars.
+local REPATH_TIME = 1 -- seconds between path recomputes (pathfinding costs server time)
+local REPATH_DISTANCE = 8 -- recompute sooner if the target moved this far
+local STUCK_DISTANCE = 1 -- moved less than this in a second = stuck
+local WAYPOINT_REACHED = 3 -- this close (sideways) to a waypoint = go to the next one
+
+-- Path settings sized for a minion (a character scaled to 0.8).
+local MINION_PATH = {
+	AgentRadius = 2,
+	AgentHeight = 5,
+	AgentCanJump = true,
+	AgentCanClimb = false,
+}
+
+-- The minion's brain: follow a path to the nearest enemy and hit it when
+-- close. Stops when the minion dies, the round ends or the boss changes.
 local function runMinion(boss: Player, humanoid: Humanoid, root: BasePart, a)
+	local path = PathfindingService:CreatePath(MINION_PATH)
+	local waypoints: { PathWaypoint } = {}
+	local waypointIndex = 1
+	local jumpedAt = 0 -- index of the last waypoint we jumped for
+	local pathTarget: Vector3? = nil -- where the target was when the path was made
+	local nextRepath = 0
+	local lastPosition = root.Position
+	local nextStuckCheck = os.clock() + 1
 	local nextHit = 0
+
 	while humanoid.Health > 0 and humanoid.Parent and Combat.enabled and Combat.bossPlayer == boss do
 		local targetHumanoid, targetRoot = nearestEnemy(root.Position)
 		if targetHumanoid and targetRoot then
-			humanoid:MoveTo(targetRoot.Position)
-			local close = (targetRoot.Position - root.Position).Magnitude <= a.AttackRange
-			if close and os.clock() >= nextHit then
-				nextHit = os.clock() + a.AttackCooldown
+			local now = os.clock()
+			local targetPosition = targetRoot.Position
+			local distance = (targetPosition - root.Position).Magnitude
+
+			-- Hit when in melee range.
+			if distance <= a.AttackRange and now >= nextHit then
+				nextHit = now + a.AttackCooldown
 				Combat.damage(boss, targetHumanoid, a.Damage)
+			end
+
+			-- Stuck check: barely moved in the last second while still far away?
+			-- Jump (gets over small ledges) and find a new path right away.
+			if now >= nextStuckCheck then
+				if (root.Position - lastPosition).Magnitude < STUCK_DISTANCE and distance > a.AttackRange then
+					humanoid.Jump = true
+					nextRepath = 0
+				end
+				lastPosition = root.Position
+				nextStuckCheck = now + 1
+			end
+
+			-- New path every REPATH_TIME, or sooner if the target moved a lot.
+			if pathTarget == nil or now >= nextRepath or (targetPosition - pathTarget).Magnitude > REPATH_DISTANCE then
+				nextRepath = now + REPATH_TIME
+				pathTarget = targetPosition
+				local ok = pcall(function()
+					path:ComputeAsync(root.Position, targetPosition) -- waits a moment
+				end)
+				if ok and path.Status == Enum.PathStatus.Success then
+					waypoints = path:GetWaypoints()
+					waypointIndex = 2 -- waypoint 1 is where the minion already stands
+					jumpedAt = 0
+				else
+					waypoints = {} -- no path: walk straight at the target instead
+				end
+			end
+
+			-- Skip waypoints we've already reached.
+			while waypointIndex <= #waypoints and flat(waypoints[waypointIndex].Position - root.Position).Magnitude < WAYPOINT_REACHED do
+				waypointIndex += 1
+			end
+			if distance <= a.AttackRange + 3 or waypointIndex > #waypoints then
+				humanoid:MoveTo(targetPosition) -- nearly there, or no path: straight line
+			else
+				local waypoint = waypoints[waypointIndex]
+				if waypoint.Action == Enum.PathWaypointAction.Jump and jumpedAt ~= waypointIndex then
+					jumpedAt = waypointIndex
+					humanoid.Jump = true
+				end
+				humanoid:MoveTo(waypoint.Position)
 			end
 		else
 			humanoid:MoveTo(root.Position) -- nobody to chase: stand still
+			waypoints = {}
+			pathTarget = nil
 		end
 		task.wait(0.2)
 	end
