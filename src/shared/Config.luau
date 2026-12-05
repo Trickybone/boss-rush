@@ -29,9 +29,9 @@ local Config = {
 	-- "The boss is almost dead!" alert when its health drops below this.
 	BossLowThreshold = 0.25,
 
-	-- The lobby. If Workspace has no Model named "Lobby", a simple one is
-	-- built here when the server starts. Build your own Model named "Lobby"
-	-- in Studio (with a part named "Spawn" in it) to replace it.
+	-- The lobby is the Model named "Lobby" in Workspace; Lobby.luau adds
+	-- the shop, leaderboard and lights to it. Only if there's no Lobby
+	-- model at all is a plain one built at this position.
 	LobbyPosition = Vector3.new(0, 0, 450),
 
 	-- Weapons and points.

@@ -35,9 +35,10 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
   Use Studio's device emulator (phone) and check that the shop, ability
   buttons, shooting and HUD all fit and work by touch. Fix overlaps.
 - [ ] **Custom lobby** (Studio)
-  Replace the auto-built lobby with a nicer one: a Model named `Lobby` with a
-  `Spawn` part, a `Leaderboard` part and a ProximityPrompt named `ShopPrompt`
-  (see `src/server/Lobby.luau`).
+  The owner's `Lobby` model is kept and furnished at runtime by
+  `src/server/Lobby.luau` (shop, leaderboard, lights, decorations). Optional:
+  build those permanently in Studio with the names `Spawn`, `Leaderboard` and
+  a ProximityPrompt `ShopPrompt`, so they can be arranged by hand.
 
 ## Before publishing
 

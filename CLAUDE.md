@@ -89,7 +89,7 @@ name in Workspace, add it here.
 | Name in Workspace | What it must contain | Used by |
 |---|---|---|
 | `Spawns` (Folder) | Parts `Boss` and `Players` (characters appear 5 studs above each part's centre). A `Lobby` part here is only used if the lobby has no `Spawn`. | `RoundManager` |
-| `Lobby` (Model, optional) | `Spawn` part, `Leaderboard` part, a ProximityPrompt named `ShopPrompt`. If there is no `Lobby` model, `Lobby.luau` builds a default one at `Config.LobbyPosition`. A `Lobby` without a `Spawn` part is renamed `OldLobby` at runtime and the default one is built instead. | `Lobby` |
+| `Lobby` (Model, optional) | `Spawn` part, `Leaderboard` part, a ProximityPrompt named `ShopPrompt`. The owner's lobby is kept. At runtime `Lobby.luau` adds any of these that are missing, plus decorations, in a `Furnishings` folder placed relative to the biggest flat part (the floor). With no `Lobby` model at all, a plain walled floor is made at `Config.LobbyPosition`. | `Lobby` |
 | `Arena` (Model) | The fighting area. Nothing looks it up by name yet. | (none) |
 
 ## Working alongside other sessions
