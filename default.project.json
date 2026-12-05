@@ -34,6 +34,9 @@
         },
         "KillFeed": {
           "$className": "RemoteEvent"
+        },
+        "DevCommand": {
+          "$className": "RemoteFunction"
         }
       }
     },

@@ -20,8 +20,8 @@ time, and ask for a screenshot when unsure where something is in Studio's UI
 
 | Folder | Goes to | Contents |
 |---|---|---|
-| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `PlayerData` (DataStore, shop), `Lobby` |
-| `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer` |
+| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `PlayerData` (DataStore, shop), `Lobby`, `DevMode` (dev tools, server-checked) |
+| `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel` |
 | `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Rarities`, `Sounds`, `Bosses/*` |
 | `src/character` | StarterCharacterScripts | disables health regen |
 
@@ -68,6 +68,10 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
 - **Playtest (the owner, or the Studio agent):** `rojo serve`, connect in
   Studio, then start a test with **2 players** (one becomes the boss). Check
   the Output window for red errors in both the server and player windows.
+- **Dev panel** (DEV button or F2, automatic in Studio): solo mode lets one
+  player test as the boss against training dummies; also start now, pick
+  boss, no cooldowns, god mode, end round. New testing tools go in
+  `src/server/DevMode.luau` and must stay server-checked.
 - `Config.StudioUnlockAll` / `Config.StudioTestPoints` help test the shop in
   Studio. DataStores only work in a published game with "Enable Studio Access
   to API Services" turned on.

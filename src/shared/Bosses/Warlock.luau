@@ -29,6 +29,8 @@ return {
 			Key = "Q",
 			Description = "Blast away everyone close to you",
 			Kind = "Slam",
+			CastSound = "NovaCharge", -- energy gathering before the blast
+			ImpactSound = "Nova", -- spacey energy boom instead of a ground slam
 			Cooldown = 9,
 			WindUp = 0.7,
 			Radius = 14,

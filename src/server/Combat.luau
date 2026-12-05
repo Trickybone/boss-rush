@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Effects = require(script.Parent.Effects)
+local DevMode = require(script.Parent.DevMode)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local Combat = {}
@@ -84,12 +85,28 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	if not Combat.enabled or humanoid.Health <= 0 then
 		return false
 	end
-	local victim = Players:GetPlayerFromCharacter(humanoid.Parent)
-	-- No friendly fire, no hurting yourself, no hurting non-players.
-	if victim == nil or victim == attacker or victim.Team == attacker.Team then
-		return false
+	local model = humanoid.Parent
+	local victim = Players:GetPlayerFromCharacter(model)
+	local victimName
+	if victim then
+		-- No friendly fire, no hurting yourself.
+		if victim == attacker or victim.Team == attacker.Team then
+			return false
+		end
+		if victim:GetAttribute("DevGod") then
+			return false -- dev god mode
+		end
+		victimName = victim.DisplayName
+	elseif model and model:GetAttribute("DevDummy") then
+		-- Dev training dummy: hurt by the team it's an enemy of.
+		if attacker.Team and attacker.Team.Name == model:GetAttribute("DummyTeam") then
+			return false
+		end
+		victimName = model.Name
+	else
+		return false -- not a player or a dummy
 	end
-	if humanoid.Parent and humanoid.Parent:FindFirstChildOfClass("ForceField") then
+	if model and model:FindFirstChildOfClass("ForceField") then
 		return false -- spawn protection
 	end
 	local dealt = math.min(amount, humanoid.Health)
@@ -99,7 +116,7 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	stats.Damage += dealt
 	if killed then
 		stats.Kills += 1
-		Remotes.KillFeed:FireAllClients(attacker.DisplayName, victim.DisplayName, attacker == Combat.bossPlayer)
+		Remotes.KillFeed:FireAllClients(attacker.DisplayName, victimName, attacker == Combat.bossPlayer)
 	end
 
 	-- Hit marker and damage number for the attacker.
@@ -292,7 +309,7 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 
 	local def
 	if player == Combat.bossPlayer then
-		if os.clock() < Combat.bossBusyUntil then
+		if os.clock() < Combat.bossBusyUntil and not DevMode.flags.NoCooldowns then
 			return -- mid-ability
 		end
 		if Combat.bossDef and weaponName == Combat.bossDef.Attack.Name then
@@ -312,7 +329,7 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 		times = {}
 		lastFired[player] = times
 	end
-	if now - (times[weaponName] or 0) < def.Cooldown * 0.9 then
+	if not DevMode.flags.NoCooldowns and now - (times[weaponName] or 0) < def.Cooldown * 0.9 then
 		return
 	end
 	times[weaponName] = now

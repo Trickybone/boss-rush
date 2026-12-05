@@ -20,6 +20,7 @@ local Combat = require(script.Parent.Combat)
 local BossAbilities = require(script.Parent.BossAbilities)
 local PlayerData = require(script.Parent.PlayerData)
 local Lobby = require(script.Parent.Lobby)
+local DevMode = require(script.Parent.DevMode)
 local Weapons = require(Shared.Weapons)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -173,7 +174,28 @@ local function roundPoints(player: Player, isBoss: boolean, won: boolean): (numb
 	return total, table.concat(parts, ", ")
 end
 
+-- Fewest players needed to start (dev solo mode lowers it to 1).
+local function minPlayers(): number
+	return if DevMode.flags.Solo then 1 else Config.MinPlayers
+end
+
+local function intermissionTime(): number
+	return if DevMode.flags.ShortTimers then Config.Dev.ShortIntermission else Config.IntermissionTime
+end
+
+local function endScreenTime(): number
+	return if DevMode.flags.ShortTimers then Config.Dev.ShortEndScreen else Config.EndScreenTime
+end
+
 local function pickBoss(candidates: { Player }): Player
+	-- Dev mode can choose who plays the boss.
+	if DevMode.bossUserId ~= 0 then
+		for _, player in candidates do
+			if player.UserId == DevMode.bossUserId then
+				return player
+			end
+		end
+	end
 	-- Random, but avoid giving the same person the boss twice in a row.
 	local pool = {}
 	for _, player in candidates do
@@ -220,12 +242,19 @@ end
 
 local function runRound()
 	local participants = Players:GetPlayers()
-	if #participants < Config.MinPlayers then
+	if #participants < minPlayers() then
 		return
 	end
+	DevMode.startNow = false
+	DevMode.endRequest = nil
 
 	local boss = pickBoss(participants)
 	local chosen = bossDefs[math.random(1, #bossDefs)]
+	for _, entry in bossDefs do
+		if entry.id == DevMode.bossType then
+			chosen = entry -- dev mode picked the boss type
+		end
+	end
 	local def = chosen.def
 	local fighters = {}
 	for _, player in participants do
@@ -260,6 +289,16 @@ local function runRound()
 	local waitUntil = os.clock() + Config.MaxSpawnWait
 	while pending > 0 and os.clock() < waitUntil do
 		task.wait(0.1)
+	end
+
+	-- Dev solo mode: no fighters, so the boss gets training dummies instead.
+	if #fighters == 0 then
+		DevMode.keepDummies = true
+		for i = 1, Config.Dev.SoloDummies do
+			local angle = (i / Config.Dev.SoloDummies) * math.pi * 2
+			local offset = Vector3.new(math.cos(angle), 0, math.sin(angle)) * 12
+			DevMode.spawnDummy(spawnPosition("Players") + offset, "Players", true)
+		end
 	end
 
 	-- Countdown: everyone frozen in place.
@@ -300,10 +339,14 @@ local function runRound()
 			ReplicatedStorage:SetAttribute("BossLow", true)
 			announce(`{def.DisplayName} is almost down! Finish it!`)
 		end
-		if not bossAlive then
+		if DevMode.endRequest then
+			result = DevMode.endRequest
+			DevMode.endRequest = nil
+			break
+		elseif not bossAlive then
 			result = "PlayersWin"
 			break
-		elseif countAliveFighters(fighters) == 0 then
+		elseif #fighters > 0 and countAliveFighters(fighters) == 0 then
 			result = "BossWins"
 			break
 		elseif os.clock() >= deadline then
@@ -338,7 +381,7 @@ local function runRound()
 			Remotes.RoundSummary:FireClient(player, points, breakdown, won)
 		end
 	end
-	task.wait(math.max(0, Config.EndScreenTime - 1.5))
+	task.wait(math.max(0, endScreenTime() - 1.5))
 end
 
 local function cleanUpRound()
@@ -349,6 +392,7 @@ local function cleanUpRound()
 	ReplicatedStorage:SetAttribute("BossName", "")
 	ReplicatedStorage:SetAttribute("BossId", "")
 	ReplicatedStorage:SetAttribute("BossLow", false)
+	DevMode.clearDummies()
 	for _, player in Players:GetPlayers() do
 		-- People already waiting in the lobby can stay where they are.
 		if player.Team ~= LobbyTeam or not Combat.aliveCharacter(player) then
@@ -385,21 +429,25 @@ end
 
 local function loop()
 	while true do
-		if #Players:GetPlayers() < Config.MinPlayers then
+		if #Players:GetPlayers() < minPlayers() then
 			setState("Waiting")
 			repeat
+				ReplicatedStorage:SetAttribute("PlayersNeeded", minPlayers())
 				task.wait(1)
-			until #Players:GetPlayers() >= Config.MinPlayers
+			until #Players:GetPlayers() >= minPlayers()
 		end
 
 		setState("Intermission")
 		local enoughPlayers = true
-		for secondsLeft = Config.IntermissionTime, 1, -1 do
+		for secondsLeft = intermissionTime(), 1, -1 do
 			setTimeLeft(secondsLeft)
 			task.wait(1)
-			if #Players:GetPlayers() < Config.MinPlayers then
+			if #Players:GetPlayers() < minPlayers() then
 				enoughPlayers = false
 				break
+			end
+			if DevMode.startNow then
+				break -- dev mode: skip the rest of the intermission
 			end
 		end
 
@@ -423,6 +471,21 @@ function RoundManager.start()
 
 	ReplicatedStorage:SetAttribute("BossLow", false)
 	Lobby.start()
+
+	-- Dev command: drop the boss to 10% health (tests the low alert and wins).
+	DevMode.actions.BossLow = function()
+		local boss = Combat.bossPlayer
+		local humanoid
+		if boss then
+			local _, bossHumanoid = Combat.aliveCharacter(boss)
+			humanoid = bossHumanoid
+		end
+		if not (humanoid and getState() == "Active") then
+			return "No boss alive right now."
+		end
+		humanoid.Health = humanoid.MaxHealth * 0.1
+		return "Boss set to 10% health."
+	end
 
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	for _, player in Players:GetPlayers() do

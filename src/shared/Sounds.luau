@@ -8,6 +8,9 @@
 -- doesn't play.
 --
 -- Volume is 0 to 1 (louder sounds can go a little above 1).
+--
+-- The filled-in IDs are from Roblox's free licensed libraries
+-- (ProSoundEffects, APM), which any game may use.
 
 local Sounds = {
 	-- Fighter weapons (names must match Weapons.luau).
@@ -23,10 +26,24 @@ local Sounds = {
 	Smash = { Id = "", Volume = 0.8 },
 	Fireball = { Id = "", Volume = 0.6 },
 	Warning = { Id = "", Volume = 0.6 }, -- when a warning circle appears
-	Slam = { Id = "", Volume = 1 },
-	Charge = { Id = "", Volume = 0.8 },
-	Leap = { Id = "", Volume = 0.8 },
-	Blink = { Id = "", Volume = 0.7 },
+
+	-- The Brute.
+	-- Slam: a heavy rock-on-ground crunch when the shockwave hits (Leap's
+	-- landing reuses it).
+	Slam = { Id = "rbxassetid://9118617342", Volume = 1.2 }, -- Rock Impact Large Hit Scrape 1
+	-- Charge: a deep growl while winding up, then a fast whoosh as it dashes.
+	ChargeUp = { Id = "rbxassetid://9125467848", Volume = 0.9 }, -- Creature Growls Lion Deep Guttural Rumbling
+	Charge = { Id = "rbxassetid://9126229255", Volume = 0.9 }, -- Whoosh By Fast Airy Swooshing Whipping Thuds
+	-- Leap: a short, instant whoosh on take-off.
+	Leap = { Id = "rbxassetid://9120709480", Volume = 0.9 }, -- Whoosh Fast Short Dull Several Versions 1
+
+	-- The Warlock.
+	-- Nova: a sci-fi energy charge, then a spacey blast.
+	NovaCharge = { Id = "rbxassetid://9125973984", Volume = 0.7 }, -- Spaceship Blast High Pitch Energy Charge Up
+	Nova = { Id = "rbxassetid://9126102254", Volume = 0.9 }, -- Time Warp Big Explosion Blast Boom Tonal Tail
+	-- Blink: a quick zap as it teleports.
+	Blink = { Id = "rbxassetid://9120984892", Volume = 0.7 }, -- Zap High Pitch Glassy Reversed Whoosh 9
+
 	Explosion = { Id = "rbxasset://sounds/impact_explosion_03.mp3", Volume = 0.8 }, -- built into Roblox
 
 	-- Feedback (only you hear these).

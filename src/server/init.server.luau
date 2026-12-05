@@ -2,6 +2,7 @@
 -- parented under this Script.
 
 require(script.PlayerData).start()
+require(script.DevMode).start()
 require(script.Combat).start()
 require(script.BossAbilities).start()
 require(script.RoundManager).start()

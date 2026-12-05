@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local Debris = game:GetService("Debris")
+local ContentProvider = game:GetService("ContentProvider")
 
 local Sounds = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Sounds"))
 
@@ -30,6 +31,25 @@ function SoundPlayer.play(name: string)
 		sound:Play()
 		Debris:AddItem(sound, 10)
 	end
+end
+
+-- Downloads every sound in the background when the player joins. Without
+-- this, a sound only starts loading the first time it plays, so it comes
+-- out late (e.g. the boss's leap whoosh after the boss is already airborne).
+function SoundPlayer.start()
+	local list = {}
+	for _, info in Sounds do
+		if info.Id ~= "" then
+			local sound = Instance.new("Sound")
+			sound.SoundId = info.Id
+			table.insert(list, sound)
+		end
+	end
+	task.spawn(function()
+		pcall(function()
+			ContentProvider:PreloadAsync(list)
+		end)
+	end)
 end
 
 return SoundPlayer
