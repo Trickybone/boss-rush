@@ -27,7 +27,7 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
   `src/server/BossAbilities.luau` that spawns a few weak NPC minions chasing
   the nearest fighter (minions die when the round ends). Done when it shows up
   in random boss selection and builds cleanly.
-- [ ] **Second arena and a map vote** (Code + Studio)
+- [ ] **Second arena and a map vote** (Code + Studio) [ready for review: map-vote] (code part; Studio still to build the arenas)
   Code: arenas as Models in a `Workspace.Arenas` folder, each with its own
   `Spawns`; during intermission players vote; the round uses the winner.
   Studio: build the second arena.

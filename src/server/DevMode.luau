@@ -7,7 +7,8 @@
 --
 -- Shared state (ReplicatedStorage attributes, for the panel and the
 -- "DEV MODE" label): DevNoCooldowns, DevSolo, DevShortTimers, DevBossType
--- ("" = random), DevBossUserId (0 = random). Per player: DevGod.
+-- ("" = random), DevBossUserId (0 = random), DevArena (arena Model name,
+-- "" = players vote). Per player: DevGod.
 --
 -- The round manager reads DevMode.flags / startNow / endRequest and adds
 -- its own commands to DevMode.actions.
@@ -30,6 +31,7 @@ DevMode.flags = {
 }
 DevMode.bossType = "" -- boss module name, "" = random
 DevMode.bossUserId = 0 -- who plays the boss, 0 = random
+DevMode.arenaId = "" -- arena Model name in Workspace.Arenas, "" = players vote
 DevMode.startNow = false -- skip the rest of the intermission
 DevMode.endRequest = nil :: string? -- "PlayersWin" / "BossWins"
 DevMode.keepDummies = false -- respawn dead solo dummies
@@ -50,6 +52,7 @@ local function publish()
 	ReplicatedStorage:SetAttribute("DevShortTimers", DevMode.flags.ShortTimers)
 	ReplicatedStorage:SetAttribute("DevBossType", DevMode.bossType)
 	ReplicatedStorage:SetAttribute("DevBossUserId", DevMode.bossUserId)
+	ReplicatedStorage:SetAttribute("DevArena", DevMode.arenaId)
 end
 
 local function onOff(value: boolean): string
@@ -189,6 +192,24 @@ function commands.CycleBossPlayer()
 	publish()
 	local chosen = Players:GetPlayerByUserId(DevMode.bossUserId)
 	return `Boss player: {if chosen then chosen.DisplayName else "Random"}`
+end
+
+function commands.CycleArena()
+	local ids = { "" }
+	local arenas = workspace:FindFirstChild("Arenas")
+	for _, model in if arenas then arenas:GetChildren() else {} do
+		if model:IsA("Model") and not table.find(ids, model.Name) then
+			table.insert(ids, model.Name)
+		end
+	end
+	table.sort(ids) -- "" (vote) stays first; same order as the vote screen
+	local index = table.find(ids, DevMode.arenaId) or 1
+	DevMode.arenaId = ids[index % #ids + 1]
+	publish()
+	if #ids == 1 then
+		return "No arenas in Workspace.Arenas: rounds use Workspace.Spawns."
+	end
+	return `Next arena: {if DevMode.arenaId == "" then "Vote" else DevMode.arenaId}`
 end
 
 function commands.EndRound(_player, winner)
