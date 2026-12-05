@@ -43,7 +43,7 @@ return {
 			AttackRange = 5, -- how close a minion must be to hit
 		},
 		{
-			Name = "Shadowstep" -- one word: it becomes the attribute CD_Shadowstep,
+			Name = "Shadowstep", -- one word: it becomes the attribute CD_Shadowstep
 			Key = "E",
 			Description = "Teleport to your aim",
 			Kind = "Blink",
