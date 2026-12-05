@@ -60,6 +60,7 @@ function BossIntro.start()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "BossIntro"
 	gui.ResetOnSpawn = false -- characters respawn while the banner is up
+	gui.DisplayOrder = 7 -- above How to play (5) and Settings (6), below the DEV panel (10)
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	-- A CanvasGroup fades everything inside it with one GroupTransparency.
