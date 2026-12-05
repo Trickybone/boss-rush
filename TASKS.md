@@ -61,6 +61,13 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
 - [x] **Automatic checks on GitHub** (Code) (done, merged into main)
   GitHub Actions runs the build check and `lune run tests` on every push and
   pull request; Rojo pinned in `rokit.toml` next to Lune.
+- [ ] **Security review** (Code) [ready for review: security-fixes]
+  Branch `claude/security-fixes-624b64`. Ran the security-reviewer on the
+  whole game and fixed its findings: lobby players can no longer be killed
+  for points; a light movement check (teleports moved back, leaving the
+  arena kills); short rounds pay no participation/win bonus; rate limits on
+  EquipWeapon and UseAbility; save retries. Tests in
+  `tests/security.spec.luau`.
 - [ ] **Badges** (Code + You)
   First win, defeating the boss, owning a Legendary. You create the badges on
   the Creator Dashboard; code awards them.

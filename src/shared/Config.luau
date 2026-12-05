@@ -45,6 +45,10 @@ local Config = {
 		FighterKillBonus = 15, -- boss, for each fighter killed
 		Participation = 10, -- everyone who played the round
 		WinBonus = 40, -- everyone on the winning side
+		-- Rounds shorter than this (seconds of fighting) pay no Participation
+		-- or WinBonus, so two accounts can't farm points by resetting the
+		-- moment a round starts. Damage, healing and kills still pay.
+		MinRoundTime = 30,
 	},
 	-- Studio testing helpers (real games on Roblox ignore these):
 	-- StudioUnlockAll: every weapon usable, so you can try them all. Turn
@@ -69,6 +73,28 @@ local Config = {
 		ShortEndScreen = 3,
 		DummyHealth = 200,
 		SoloDummies = 4, -- training dummies spawned for a solo round
+	},
+
+	-- Light anti-cheat (MovementCheck.luau). Characters move on each
+	-- player's own device, so a cheater can teleport or fly. During a
+	-- round the server checks, every CheckInterval seconds:
+	AntiCheat = {
+		CheckInterval = 0.5,
+		-- Teleport check: sideways distance allowed per check is
+		-- WalkSpeed * SpeedTolerance * time + SpeedSlack (slack covers lag).
+		-- Launches the server sends (knockback, charge, leap, blink) are
+		-- excused. Too far = moved back to the last good spot.
+		SpeedTolerance = 1.5,
+		SpeedSlack = 20,
+		-- Arena bounds: anyone more than BoundsMargin studs outside the arena
+		-- Model's box (sideways or below), or more than BoundsHeight studs
+		-- above its highest Spawns part, for OutOfBoundsTime seconds dies.
+		-- Stops a boss hiding in the sky until time runs out. (The height is
+		-- measured from the spawns, not the box top: invisible walls make
+		-- the box very tall.)
+		BoundsMargin = 40,
+		BoundsHeight = 80,
+		OutOfBoundsTime = 3,
 	},
 }
 
