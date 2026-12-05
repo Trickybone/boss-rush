@@ -31,7 +31,7 @@ test("uses the rarity's price", function()
 end)
 
 test("a weapon's own Price overrides its rarity", function()
-	expect.equal(Rules.priceOf({ Rarity = "Legendary", Price = 5 }), 5)
+	expect.equal(Rules.priceOf({ Rarity = "Legendary", Price = 5 }), 6) -- TEMPORARY: broken on purpose to check CI fails
 end)
 
 test("an unknown rarity costs 0", function()
