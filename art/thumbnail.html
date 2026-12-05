@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>boss-rush thumbnail (1920x1080)</title>
+<script>
+	// ===== Change the game's name and tagline here. =====
+	// Each word of the title goes on its own line; both shrink themselves to fit.
+	const TITLE = "BOSS RUSH";
+	const TAGLINE = "ONE PLAYER BECOMES THE BOSS";
+</script>
+<style>
+	html, body { margin: 0; padding: 0; background: #12040f; overflow: hidden; }
+	svg { display: block; }
+	.title {
+		font-family: Impact, "Arial Black", sans-serif;
+		letter-spacing: 6px;
+		paint-order: stroke fill;
+		stroke-linejoin: round;
+	}
+	.tagline {
+		font-family: "Arial Black", Impact, sans-serif;
+		letter-spacing: 2px;
+		paint-order: stroke fill;
+		stroke-linejoin: round;
+	}
+</style>
+</head>
+<body>
+<svg id="art" width="1920" height="1080" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg">
+	<defs>
+		<radialGradient id="bg" cx="72%" cy="45%" r="75%">
+			<stop offset="0" stop-color="#b3202a"/>
+			<stop offset="0.3" stop-color="#6a0f2c"/>
+			<stop offset="0.7" stop-color="#2a0732"/>
+			<stop offset="1" stop-color="#0d0214"/>
+		</radialGradient>
+		<linearGradient id="leftShade" x1="0" y1="0" x2="1" y2="0">
+			<stop offset="0" stop-color="#0d0214" stop-opacity="0.7"/>
+			<stop offset="1" stop-color="#0d0214" stop-opacity="0"/>
+		</linearGradient>
+		<radialGradient id="backGlow" cx="50%" cy="50%" r="50%">
+			<stop offset="0" stop-color="#ff8a2a" stop-opacity="0.7"/>
+			<stop offset="0.5" stop-color="#ff3a2a" stop-opacity="0.22"/>
+			<stop offset="1" stop-color="#ff3a2a" stop-opacity="0"/>
+		</radialGradient>
+		<radialGradient id="groundGrad" cx="50%" cy="40%" r="60%">
+			<stop offset="0" stop-color="#5a1420"/>
+			<stop offset="1" stop-color="#1a0614" stop-opacity="0"/>
+		</radialGradient>
+		<linearGradient id="titleFill" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#fff6a0"/>
+			<stop offset="0.45" stop-color="#ffc21a"/>
+			<stop offset="1" stop-color="#ff5a12"/>
+		</linearGradient>
+		<filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+			<feGaussianBlur stdDeviation="4" result="b"/>
+			<feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+		</filter>
+		<filter id="bigGlow" x="-50%" y="-50%" width="200%" height="200%">
+			<feGaussianBlur stdDeviation="10" result="b"/>
+			<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+		</filter>
+		<filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+			<feDropShadow dx="0" dy="5" stdDeviation="3" flood-color="#000" flood-opacity="0.6"/>
+		</filter>
+		<filter id="titleShadow" x="-10%" y="-10%" width="120%" height="130%">
+			<feDropShadow dx="0" dy="12" stdDeviation="6" flood-color="#000" flood-opacity="0.7"/>
+		</filter>
+
+		<!-- A small blue blocky player aiming a blaster up and to the right. -->
+		<symbol id="player" overflow="visible">
+			<g stroke="#08112e" stroke-width="1.6" stroke-linejoin="round">
+				<rect x="5" y="26" width="6" height="14" fill="#1d4fbf"/>
+				<rect x="13" y="26" width="6" height="14" fill="#1d4fbf"/>
+				<rect x="3" y="12" width="18" height="15" fill="#2f7bff"/>
+				<rect x="6" y="0" width="12" height="12" fill="#9cd0ff"/>
+			</g>
+		</symbol>
+		<!-- The player's arm and blaster, pointing right. The script turns it to aim at the boss. -->
+		<symbol id="playerArm" overflow="visible">
+			<g stroke="#08112e" stroke-width="1.6" stroke-linejoin="round">
+				<rect x="14" y="14" width="13" height="5" fill="#2f7bff"/>
+				<rect x="25" y="12" width="9" height="4" fill="#2a2f3a"/>
+			</g>
+		</symbol>
+	</defs>
+
+	<!-- Background -->
+	<rect width="1920" height="1080" fill="url(#bg)"/>
+	<rect width="1000" height="1080" fill="url(#leftShade)"/>
+	<g id="sparks"></g>
+	<circle cx="1420" cy="520" r="520" fill="url(#backGlow)"/>
+
+	<!-- Everything for the boss is drawn in the icon's 512x512 frame, then scaled up.
+	     Feet at (256, 330) in that frame land at (1420, 960) here. -->
+	<g transform="translate(754.4 102) scale(2.6)">
+		<ellipse cx="256" cy="345" rx="330" ry="80" fill="url(#groundGrad)"/>
+
+		<g stroke="#ffb22e" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)">
+			<polyline points="256,334 214,344 186,340 150,352"/>
+			<polyline points="256,334 296,346 330,340 364,354"/>
+			<polyline points="256,334 244,352 232,360 222,374"/>
+			<polyline points="256,334 274,354 290,362"/>
+			<polyline points="256,334 228,328 196,330"/>
+			<polyline points="256,334 292,328 318,330"/>
+		</g>
+
+		<ellipse cx="256" cy="336" rx="215" ry="40" fill="none" stroke="#ff6a1a" stroke-width="4" opacity="0.55" filter="url(#glow)"/>
+		<ellipse cx="256" cy="336" rx="155" ry="28" fill="none" stroke="#ffa21f" stroke-width="6" filter="url(#glow)"/>
+		<ellipse cx="256" cy="336" rx="155" ry="28" fill="none" stroke="#fff1a8" stroke-width="2"/>
+
+		<!-- THE BRUTE (same drawing as icon.html) -->
+		<g id="brute" filter="url(#shadow)" stroke="#2a0610" stroke-width="5" stroke-linejoin="round">
+			<!-- arms raised straight up, fists overhead -->
+		<rect x="150" y="66" width="52" height="96" rx="5" fill="#a81c24"/>
+		<rect x="310" y="66" width="52" height="96" rx="5" fill="#86141e"/>
+		<line x1="152" y1="112" x2="200" y2="112" stroke-width="3"/>
+		<line x1="312" y1="112" x2="360" y2="112" stroke-width="3"/>
+		<rect x="140" y="14" width="72" height="62" rx="8" fill="#d42c2c"/>
+		<rect x="300" y="14" width="72" height="62" rx="8" fill="#b3202a"/>
+		<g stroke-width="3">
+			<line x1="158" y1="14" x2="158" y2="34"/><line x1="176" y1="14" x2="176" y2="34"/><line x1="194" y1="14" x2="194" y2="34"/>
+			<line x1="318" y1="14" x2="318" y2="34"/><line x1="336" y1="14" x2="336" y2="34"/><line x1="354" y1="14" x2="354" y2="34"/>
+		</g>
+			<rect x="196" y="252" width="50" height="70" fill="#a81c24"/>
+			<rect x="266" y="252" width="50" height="70" fill="#8e1620"/>
+			<rect x="190" y="314" width="60" height="18" rx="3" fill="#3a0c16"/>
+			<rect x="262" y="314" width="60" height="18" rx="3" fill="#3a0c16"/>
+			<rect x="168" y="146" width="176" height="114" rx="8" fill="#d42c2c"/>
+			<rect x="258" y="149" width="83" height="108" fill="#b3202a" stroke="none"/>
+			<g stroke="#7a0f18" stroke-width="3" fill="none">
+				<path d="M200 178 H250 M262 178 H312"/>
+				<path d="M256 190 V240"/>
+			</g>
+			<rect x="148" y="140" width="56" height="50" rx="6" fill="#e0373a"/>
+			<rect x="308" y="140" width="56" height="50" rx="6" fill="#b3202a"/>
+			<rect x="166" y="242" width="180" height="20" rx="3" fill="#2e0a14"/>
+			<rect x="242" y="242" width="28" height="20" rx="2" fill="#ffc21a" stroke-width="3"/>
+			<rect x="214" y="92" width="84" height="74" rx="7" fill="#e0373a"/>
+			<rect x="258" y="95" width="37" height="68" fill="#c22a2e" stroke="none"/>
+			<polygon points="218,100 238,96 208,64" fill="#f3e2bf" stroke-width="4"/>
+			<polygon points="294,100 274,96 304,64" fill="#e3cfa6" stroke-width="4"/>
+			<polygon points="226,112 252,120 252,127 226,120" fill="#2a0610" stroke="none"/>
+			<polygon points="286,112 260,120 260,127 286,120" fill="#2a0610" stroke="none"/>
+			<g filter="url(#glow)" stroke="none">
+				<rect x="230" y="125" width="20" height="11" fill="#ffe94a"/>
+				<rect x="262" y="125" width="20" height="11" fill="#ffe94a"/>
+			</g>
+			<rect x="234" y="146" width="44" height="11" rx="2" fill="#2a0610" stroke-width="2"/>
+			<g fill="#f3e2bf" stroke="none">
+				<rect x="238" y="147" width="6" height="5"/>
+				<rect x="253" y="147" width="6" height="5"/>
+				<rect x="268" y="147" width="6" height="5"/>
+			</g>
+		</g>
+
+		<g fill="#3a0c16" stroke="#ff9a2a" stroke-width="1.5">
+			<rect x="140" y="300" width="12" height="12" transform="rotate(20 146 306)"/>
+			<rect x="360" y="296" width="14" height="14" transform="rotate(-25 367 303)"/>
+			<rect x="120" y="262" width="8" height="8" transform="rotate(40 124 266)"/>
+			<rect x="392" y="258" width="9" height="9" transform="rotate(15 396 262)"/>
+		</g>
+	</g>
+
+	<!-- Players and their tracer shots (filled in by the script below) -->
+	<g id="tracers" filter="url(#glow)"></g>
+	<g id="players"></g>
+
+	<!-- Title and tagline -->
+	<g filter="url(#titleShadow)">
+		<text id="title" class="title" x="110" font-size="300"
+			fill="url(#titleFill)" stroke="#1a0410" stroke-width="30"></text>
+	</g>
+	<text id="tagline" class="tagline" x="116" y="732" font-size="52"
+		fill="#ffffff" stroke="#1a0410" stroke-width="12"></text>
+</svg>
+
+<script>
+	const SVG_NS = "http://www.w3.org/2000/svg";
+	function make(tag, attrs, parent) {
+		const el = document.createElementNS(SVG_NS, tag);
+		for (const key in attrs) el.setAttribute(key, attrs[key]);
+		parent.appendChild(el);
+		return el;
+	}
+
+	// --- Title: one word per line, shrunk to fit the left side ---
+	const MAX_TEXT_WIDTH = 940;
+	const title = document.getElementById("title");
+	const words = TITLE.split(" ");
+	const lineHeight = 270;
+	const firstBaseline = 640 - lineHeight * (words.length - 1);
+	words.forEach((word, i) => {
+		make("tspan", { x: 110, y: firstBaseline + i * lineHeight }, title).textContent = word;
+	});
+	let titleWidth = title.getBBox().width;
+	if (titleWidth > MAX_TEXT_WIDTH) {
+		const s = MAX_TEXT_WIDTH / titleWidth;
+		title.setAttribute("transform", `translate(110 640) scale(${s}) translate(-110 -640)`);
+	}
+
+	const tagline = document.getElementById("tagline");
+	tagline.textContent = TAGLINE;
+	const tagWidth = tagline.getBBox().width;
+	if (tagWidth > MAX_TEXT_WIDTH) {
+		const size = 52 * MAX_TEXT_WIDTH / tagWidth;
+		tagline.setAttribute("font-size", size);
+		tagline.setAttribute("stroke-width", 12 * size / 52);
+	}
+
+	// --- Sparks (fixed seed so the picture is the same every time) ---
+	let seed = 11;
+	function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+	const sparks = document.getElementById("sparks");
+	for (let i = 0; i < 90; i++) {
+		const angle = rand() * Math.PI * 2;
+		const dist = 300 + rand() * 650;
+		const x = 1420 + Math.cos(angle) * dist;
+		const y = 520 + Math.sin(angle) * dist * 0.75;
+		const s = 4 + rand() * 9;
+		make("rect", {
+			x, y, width: s, height: s,
+			fill: rand() < 0.5 ? "#ffb22e" : "#ff5a2a",
+			opacity: 0.35 + rand() * 0.6,
+			transform: `rotate(45 ${x + s / 2} ${y + s / 2})`,
+			filter: "url(#glow)",
+		}, sparks);
+	}
+
+	// --- Players in the foreground, each firing tracers at the boss ---
+	// [x, y, scale, target x, target y]
+	const PLAYERS = [
+		[330, 900, 3.0, 1390, 660],
+		[500, 915, 3.4, 1400, 640],
+		[680, 870, 3.0, 1395, 620],
+		[840, 905, 3.5, 1410, 650],
+		[1000, 860, 2.9, 1405, 615],
+	];
+	// Where the shots land: a bright flash on the boss's chest.
+	const HIT_X = 1400, HIT_Y = 638;
+	const players = document.getElementById("players");
+	const tracers = document.getElementById("tracers");
+	for (const [px, py, s, tx, ty] of PLAYERS) {
+		// Turn the arm about the shoulder (16,16) so the blaster points at the target.
+		const shoulderX = px + 16 * s, shoulderY = py + 16 * s;
+		const a = Math.atan2(ty - shoulderY, tx - shoulderX);
+		const deg = a * 180 / Math.PI;
+		const g = make("g", { transform: `translate(${px} ${py}) scale(${s})` }, players);
+		make("use", { href: "#player" }, g);
+		make("use", { href: "#playerArm", transform: `rotate(${deg} 16 16)` }, g);
+		// Gun tip is at (34,14) in the arm's frame.
+		const lx = 34 - 16, ly = 14 - 16;
+		const gx = shoulderX + s * (lx * Math.cos(a) - ly * Math.sin(a));
+		const gy = shoulderY + s * (lx * Math.sin(a) + ly * Math.cos(a));
+		const dx = tx - gx, dy = ty - gy;
+		const len = Math.hypot(dx, dy);
+		const ux = dx / len, uy = dy / len;
+		// Two bright streaks along the line of fire, plus a muzzle flash.
+		for (const [start, streak] of [[0.4, 90], [0.7, 110]]) {
+			const sx = gx + dx * start, sy = gy + dy * start;
+			make("line", {
+				x1: sx, y1: sy, x2: sx + ux * streak, y2: sy + uy * streak,
+				stroke: "#ffe94a", "stroke-width": 7, "stroke-linecap": "round",
+			}, tracers);
+		}
+		make("circle", { cx: gx, cy: gy, r: 9, fill: "#fff3a0" }, tracers);
+	}
+	make("circle", { cx: HIT_X, cy: HIT_Y, r: 34, fill: "#ffb22e", opacity: 0.55, filter: "url(#bigGlow)" }, tracers);
+	make("polygon", {
+		points: [0, 1, 2, 3, 4, 5, 6, 7].map(i => {
+			const r = i % 2 === 0 ? 46 : 16, ang = i * Math.PI / 4 + 0.3;
+			return `${HIT_X + Math.cos(ang) * r},${HIT_Y + Math.sin(ang) * r}`;
+		}).join(" "),
+		fill: "#fff3a0",
+	}, tracers);
+</script>
+</body>
+</html>
