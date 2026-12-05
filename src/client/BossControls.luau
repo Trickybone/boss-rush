@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Bosses = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Bosses")
 local UseAbility = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("UseAbility")
+local Responsive = require(script.Parent.Responsive)
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -20,8 +21,30 @@ local currentBossId: string? = nil
 local slots: { Slot } = {}
 local bar: Frame
 
+-- Where the boss is aiming. With a mouse, that's the cursor. On a touch
+-- screen the finger is on the ability button, so mouse.Hit would point at
+-- whatever is behind the button; aim where the camera looks instead (the
+-- server keeps every ability within its range).
+local function aimPoint(): Vector3
+	local camera = workspace.CurrentCamera
+	if UserInputService:GetLastInputType() ~= Enum.UserInputType.Touch or not camera then
+		return mouse.Hit.Position
+	end
+	local ray = camera:ViewportPointToRay(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = if player.Character then { player.Character } else {}
+	local result = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+	return if result then result.Position else ray.Origin + ray.Direction * 500
+end
+
 local function use(ability)
-	UseAbility:FireServer(ability.Name, mouse.Hit.Position)
+	UseAbility:FireServer(ability.Name, aimPoint())
+end
+
+-- "Slam" above "[Q]" with a keyboard, just "Slam" on phones and tablets.
+local function buttonText(ability): string
+	return if Responsive.touchOnly() then ability.Name else `{ability.Name}\n[{ability.Key}]`
 end
 
 local function cooldownLeft(ability): number
@@ -63,7 +86,7 @@ local function buildBar(def)
 		button.TextColor3 = Color3.new(1, 1, 1)
 		button.TextSize = 16
 		button.TextWrapped = true
-		button.Text = `{ability.Name}\n[{ability.Key}]`
+		button.Text = buttonText(ability)
 		local corner = Instance.new("UICorner")
 		corner.CornerRadius = UDim.new(0, 10)
 		corner.Parent = button
@@ -85,12 +108,16 @@ local function buildBar(def)
 		button.Activated:Connect(function()
 			use(ability)
 		end)
-		button.MouseEnter:Connect(function()
-			button.Text = ability.Description or ability.Name
-		end)
-		button.MouseLeave:Connect(function()
-			button.Text = `{ability.Name}\n[{ability.Key}]`
-		end)
+		-- Hovering shows what the ability does. Not on touch screens: a tap
+		-- counts as hovering, and the description would stay stuck there.
+		if not Responsive.touchOnly() then
+			button.MouseEnter:Connect(function()
+				button.Text = ability.Description or ability.Name
+			end)
+			button.MouseLeave:Connect(function()
+				button.Text = buttonText(ability)
+			end)
+		end
 
 		button.Parent = bar
 		table.insert(slots, { ability = ability, overlay = overlay, button = button })

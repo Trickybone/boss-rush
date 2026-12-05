@@ -5,6 +5,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Responsive = require(script.Parent.Responsive)
+
 local player = Players.LocalPlayer
 
 local HowToPlay = {}
@@ -106,8 +108,11 @@ function HowToPlay.start()
 	local panel = Instance.new("Frame")
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.Position = UDim2.new(0.5, 0, 0.5, 0)
-	panel.Size = UDim2.new(0.9, 0, 0.8, 0)
+	-- 90% of the screen, so it fits a small phone; capped by sizeLimit, so
+	-- computers see the same size as before.
+	panel.Size = UDim2.new(0.9, 0, 0.9, 0)
 	panel.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
+	panel.Active = true -- taps on the panel don't fire your weapon
 	panel.Visible = false
 	corner(panel, 12)
 	panel.Parent = gui
@@ -142,23 +147,32 @@ function HowToPlay.start()
 	corner(closeButton, 8)
 	closeButton.Parent = panel
 
-	-- The page text shrinks to fit small (phone) screens.
+	-- The page text scrolls when it doesn't fit (small phone screens), so
+	-- it never has to shrink to an unreadable size.
+	local bodyScroll = Instance.new("ScrollingFrame")
+	bodyScroll.Position = UDim2.new(0, 20, 0, 58)
+	bodyScroll.Size = UDim2.new(1, -40, 1, -130)
+	bodyScroll.BackgroundTransparency = 1
+	bodyScroll.BorderSizePixel = 0
+	bodyScroll.ScrollBarThickness = 6
+	bodyScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	bodyScroll.CanvasSize = UDim2.new()
+	bodyScroll.Parent = panel
+
 	local body = Instance.new("TextLabel")
-	body.Position = UDim2.new(0, 20, 0, 58)
-	body.Size = UDim2.new(1, -40, 1, -130)
+	body.Size = UDim2.new(1, -12, 0, 0) -- room for the scroll bar
+	body.AutomaticSize = Enum.AutomaticSize.Y
 	body.BackgroundTransparency = 1
 	body.Font = Enum.Font.Gotham
 	body.TextColor3 = Color3.new(1, 1, 1)
-	body.TextScaled = true
 	body.TextWrapped = true
 	body.TextXAlignment = Enum.TextXAlignment.Left
 	body.TextYAlignment = Enum.TextYAlignment.Top
-	body.Parent = panel
+	body.Parent = bodyScroll
 
-	local textLimit = Instance.new("UITextSizeConstraint")
-	textLimit.MaxTextSize = 18
-	textLimit.MinTextSize = 10
-	textLimit.Parent = body
+	Responsive.onResize(function(screen)
+		body.TextSize = if screen.Y < Responsive.SMALL_HEIGHT then 15 else 18
+	end)
 
 	local function navButton(text: string, anchorX: number, positionX: UDim): TextButton
 		local button = Instance.new("TextButton")
@@ -195,6 +209,7 @@ function HowToPlay.start()
 		index = math.clamp(newIndex, 1, #content)
 		title.Text = content[index].title
 		body.Text = content[index].body
+		bodyScroll.CanvasPosition = Vector2.zero -- start each page at the top
 		pageLabel.Text = `{index} / {#content}`
 		backButton.Visible = index > 1
 		nextButton.Text = if index == #content then "Let's go!" else "Next"

@@ -166,8 +166,9 @@ function Settings.start()
 	local panel = Instance.new("Frame")
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.Position = UDim2.new(0.5, 0, 0.5, 0)
-	panel.Size = UDim2.new(0, 320, 0, 226)
+	panel.Size = UDim2.new(0, 320, 0, 226) -- fits even a small phone (667×375)
 	panel.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
+	panel.Active = true -- taps on the panel don't fire your weapon
 	panel.Visible = false
 	corner(panel, 12)
 	panel.Parent = gui

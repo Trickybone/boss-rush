@@ -7,8 +7,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Debris = game:GetService("Debris")
+local GuiService = game:GetService("GuiService")
 
 local SoundPlayer = require(script.Parent.SoundPlayer)
+local Responsive = require(script.Parent.Responsive)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local player = Players.LocalPlayer
@@ -118,6 +120,26 @@ function Feedback.start()
 	feed.BackgroundTransparency = 1
 	feed.Parent = gui
 
+	-- On computers the feed sits top-right, beside the status bar. On
+	-- narrower screens (tablets, phones) the status bar reaches that corner,
+	-- so the feed moves below it and the boss bar, and keeps fewer entries
+	-- on phones so it stays above Roblox's jump button.
+	local maxEntries = 5
+	local entryHeight = 26
+	local entryTextSize = 14
+	Responsive.onResize(function(screen)
+		if screen.X < 1200 then
+			local inset = GuiService:GetGuiInset()
+			feed.Position = UDim2.new(1, -12, 0, inset.Y + 112)
+		else
+			feed.Position = UDim2.new(1, -12, 0, 60)
+		end
+		local small = screen.Y < Responsive.SMALL_HEIGHT
+		maxEntries = if small then 2 else 5
+		entryHeight = if small then 22 else 26
+		entryTextSize = if small then 12 else 14
+	end)
+
 	local layout = Instance.new("UIListLayout")
 	layout.Padding = UDim.new(0, 4)
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
@@ -130,11 +152,11 @@ function Feedback.start()
 		local entry = Instance.new("TextLabel")
 		entry.LayoutOrder = entryCount
 		entry.AutomaticSize = Enum.AutomaticSize.X
-		entry.Size = UDim2.new(0, 0, 0, 26)
+		entry.Size = UDim2.new(0, 0, 0, entryHeight)
 		entry.BackgroundColor3 = if killerIsBoss then Color3.fromRGB(120, 20, 20) else Color3.fromRGB(20, 60, 130)
 		entry.BackgroundTransparency = 0.25
 		entry.Font = Enum.Font.GothamBold
-		entry.TextSize = 14
+		entry.TextSize = entryTextSize
 		entry.TextColor3 = Color3.new(1, 1, 1)
 		entry.Text = `  {killer} took down {victim}  `
 		local corner = Instance.new("UICorner")
@@ -142,7 +164,7 @@ function Feedback.start()
 		corner.Parent = entry
 		entry.Parent = feed
 
-		-- Keep at most 5 entries.
+		-- Keep at most maxEntries entries.
 		local entries = {}
 		for _, child in feed:GetChildren() do
 			if child:IsA("TextLabel") then
@@ -152,7 +174,7 @@ function Feedback.start()
 		table.sort(entries, function(a, b)
 			return a.LayoutOrder < b.LayoutOrder
 		end)
-		for i = 1, #entries - 5 do
+		for i = 1, #entries - maxEntries do
 			entries[i]:Destroy()
 		end
 		Debris:AddItem(entry, 6)

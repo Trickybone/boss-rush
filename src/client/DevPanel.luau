@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local Responsive = require(script.Parent.Responsive)
 
 local player = Players.LocalPlayer
 
@@ -95,7 +96,7 @@ local function buildPanel(gui: ScreenGui)
 	local openButton = Instance.new("TextButton")
 	openButton.AnchorPoint = Vector2.new(0, 0.5)
 	openButton.Position = UDim2.new(0, 12, 0.5, 0)
-	openButton.Size = UDim2.new(0, 60, 0, 34)
+	openButton.Size = UDim2.new(0, 60, 0, Responsive.tapSize(34))
 	openButton.BackgroundColor3 = Color3.fromRGB(150, 30, 30)
 	openButton.Font = Enum.Font.GothamBlack
 	openButton.TextColor3 = Color3.new(1, 1, 1)
@@ -110,6 +111,7 @@ local function buildPanel(gui: ScreenGui)
 	panel.Size = UDim2.new(0, 270, 0.75, 0)
 	panel.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
 	panel.BackgroundTransparency = 0.05
+	panel.Active = true -- taps on the panel don't fire your weapon
 	panel.Visible = false
 	corner(panel, 10)
 	panel.Parent = gui
@@ -178,7 +180,7 @@ local function buildPanel(gui: ScreenGui)
 		else
 			local button = Instance.new("TextButton")
 			button.LayoutOrder = index
-			button.Size = UDim2.new(1, -8, 0, 32)
+			button.Size = UDim2.new(1, -8, 0, Responsive.tapSize(32))
 			button.BackgroundColor3 = Color3.fromRGB(60, 80, 140)
 			button.Font = Enum.Font.GothamBold
 			button.TextSize = 14
@@ -225,7 +227,8 @@ local function buildIndicator(gui: ScreenGui)
 	local label = Instance.new("TextLabel")
 	label.AnchorPoint = Vector2.new(0.5, 0)
 	label.Position = UDim2.new(0.5, 0, 0, 84)
-	label.Size = UDim2.new(0, 420, 0, 22)
+	-- Up to 420 wide, narrower on small phones (it sits under the boss bar).
+	label.Size = UDim2.new(1, -24, 0, 22)
 	label.BackgroundColor3 = Color3.fromRGB(150, 30, 30)
 	label.BackgroundTransparency = 0.2
 	label.Font = Enum.Font.GothamBold
@@ -234,6 +237,14 @@ local function buildIndicator(gui: ScreenGui)
 	label.Visible = false
 	corner(label, 6)
 	label.Parent = gui
+	local sizeLimit = Instance.new("UISizeConstraint")
+	sizeLimit.MaxSize = Vector2.new(420, 22)
+	sizeLimit.Parent = label
+	label.TextScaled = true
+	local textLimit = Instance.new("UITextSizeConstraint")
+	textLimit.MaxTextSize = 13
+	textLimit.MinTextSize = 9
+	textLimit.Parent = label
 
 	local function update()
 		local active = {}

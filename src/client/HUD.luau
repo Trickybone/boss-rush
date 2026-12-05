@@ -6,10 +6,14 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local Responsive = require(script.Parent.Responsive)
 
 local player = Players.LocalPlayer
 
 local HUD = {}
+
+-- Caps the status bar's width; it's wider while it also shows the arena.
+local statusLimit: UISizeConstraint
 
 local function corner(parent: Instance, radius: number)
 	local c = Instance.new("UICorner")
@@ -79,13 +83,26 @@ function HUD.start()
 	local status = label({
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.new(0, 460, 0, 36),
+		-- Capped by statusLimit: the same size as before on computers. On
+		-- small phones it gets narrower, keeping 70 points free on each side
+		-- so it doesn't reach the round buttons on the left edge.
+		Size = UDim2.new(1, -140, 0, 36),
 		BackgroundColor3 = Color3.new(0, 0, 0),
 		BackgroundTransparency = 0.35,
 		Text = "",
+		TextScaled = true, -- shrinks long text on narrow screens
 	})
 	corner(status, 8)
 	status.Parent = gui
+
+	statusLimit = Instance.new("UISizeConstraint")
+	statusLimit.MaxSize = Vector2.new(460, 36)
+	statusLimit.Parent = status
+
+	local statusTextLimit = Instance.new("UITextSizeConstraint")
+	statusTextLimit.MaxTextSize = 20
+	statusTextLimit.MinTextSize = 12
+	statusTextLimit.Parent = status
 
 	local bossBar = Instance.new("Frame")
 	bossBar.AnchorPoint = Vector2.new(0.5, 0)
@@ -110,12 +127,33 @@ function HUD.start()
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 0, 0.3, 0),
 		Size = UDim2.new(0.9, 0, 0, 60),
-		TextSize = 36,
+		TextScaled = true,
 		TextStrokeTransparency = 0.4,
 		TextWrapped = true,
 		Visible = false,
 	})
 	announcement.Parent = gui
+
+	local announcementTextLimit = Instance.new("UITextSizeConstraint")
+	announcementTextLimit.MaxTextSize = 36
+	announcementTextLimit.MinTextSize = 16
+	announcementTextLimit.Parent = announcement
+
+	-- On a phone in landscape, 30% down the screen would cover the boss
+	-- bar, so put announcements just below the status bar, boss bar and
+	-- DEV MODE label instead (they end 106 points from the top). Narrower
+	-- there, so it mostly stays clear of the kill feed on the right.
+	Responsive.onResize(function(screen)
+		if screen.Y < Responsive.SMALL_HEIGHT then
+			announcement.AnchorPoint = Vector2.new(0.5, 0)
+			announcement.Position = UDim2.new(0.5, 0, 0, 112)
+			announcement.Size = UDim2.new(0.6, 0, 0, 50)
+		else
+			announcement.AnchorPoint = Vector2.new(0.5, 0.5)
+			announcement.Position = UDim2.new(0.5, 0, 0.3, 0)
+			announcement.Size = UDim2.new(0.9, 0, 0, 60)
+		end
+	end)
 
 	local announceToken = 0
 	Remotes:WaitForChild("Announce").OnClientEvent:Connect(function(text: string)
@@ -161,7 +199,7 @@ function HUD.refresh(status: TextLabel, bossBar: Frame, bossFill: Frame, bossTex
 
 		-- Wider only while it also shows the arena.
 		local wide = (state == "Intermission" or state == "Starting") and arenaText("") ~= ""
-		status.Size = UDim2.new(0, if wide then 560 else 460, 0, 36)
+		statusLimit.MaxSize = Vector2.new(if wide then 560 else 460, 36)
 
 		local humanoid = if state == "Active" or state == "Ended" then bossHumanoid() else nil
 		if humanoid then

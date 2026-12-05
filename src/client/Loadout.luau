@@ -12,6 +12,7 @@ local Weapons = require(Shared:WaitForChild("Weapons"))
 local Rarities = require(Shared:WaitForChild("Rarities"))
 local Rules = require(Shared:WaitForChild("Rules"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local Responsive = require(script.Parent.Responsive)
 
 local player = Players.LocalPlayer
 
@@ -83,14 +84,24 @@ function Loadout.start()
 
 	-- Opens the menu.
 	local openButton = Instance.new("TextButton")
-	openButton.AnchorPoint = Vector2.new(0, 1)
-	openButton.Position = UDim2.new(0, 12, 1, -12)
-	openButton.Size = UDim2.new(0, 130, 0, 40)
+	if UserInputService.TouchEnabled then
+		-- Phones and tablets have Roblox's thumbstick in the bottom-left
+		-- corner, so the button joins the gear, ? and DEV buttons on the
+		-- left edge instead, just below DEV. Narrow enough not to sit under
+		-- the DEV panel when it's open.
+		openButton.AnchorPoint = Vector2.new(0, 0.5)
+		openButton.Position = UDim2.new(0, 12, 0.5, 62)
+		openButton.Size = UDim2.new(0, 66, 0, 46)
+	else
+		openButton.AnchorPoint = Vector2.new(0, 1)
+		openButton.Position = UDim2.new(0, 12, 1, -12)
+		openButton.Size = UDim2.new(0, 130, 0, 40)
+	end
 	openButton.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
 	openButton.Font = Enum.Font.GothamBold
 	openButton.TextColor3 = Color3.new(1, 1, 1)
 	openButton.TextSize = 16
-	openButton.Text = "Shop [L]"
+	openButton.Text = if Responsive.touchOnly() then "Shop" else "Shop [L]"
 	corner(openButton, 8)
 	openButton.Parent = gui
 
@@ -98,8 +109,11 @@ function Loadout.start()
 	local panel = Instance.new("Frame")
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.Position = UDim2.new(0.5, 0, 0.5, 0)
-	panel.Size = UDim2.new(0.9, 0, 0.8, 0)
+	-- 90% of the screen, so it fits a small phone; capped by sizeLimit, so
+	-- computers see the same size as before.
+	panel.Size = UDim2.new(0.9, 0, 0.9, 0)
 	panel.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
+	panel.Active = true -- taps on the panel don't fire your weapon
 	panel.Visible = false
 	corner(panel, 12)
 	panel.Parent = gui
@@ -130,16 +144,23 @@ function Loadout.start()
 	-- Hints, and the result of the last purchase.
 	local message = text({
 		Position = UDim2.new(0, 20, 0, 42),
-		Size = UDim2.new(1, -40, 0, 20),
+		Size = UDim2.new(1, -40, 0, 26),
 		TextColor3 = Color3.fromRGB(170, 170, 180),
+		TextWrapped = true,
+		TextScaled = true, -- shrinks to fit a narrow phone screen
 	})
 	message.Parent = panel
+	local messageTextLimit = Instance.new("UITextSizeConstraint")
+	messageTextLimit.MaxTextSize = 14
+	messageTextLimit.MinTextSize = 9
+	messageTextLimit.Parent = message
 	local DEFAULT_MESSAGE = "Earn points each round. Your equipped weapon is given when a round starts."
 	message.Text = DEFAULT_MESSAGE
 
 	local closeButton = Instance.new("TextButton")
-	closeButton.Position = UDim2.new(1, -48, 0, 12)
-	closeButton.Size = UDim2.new(0, 34, 0, 34)
+	local closeSize = Responsive.tapSize(34)
+	closeButton.Position = UDim2.new(1, -14 - closeSize, 0, 12)
+	closeButton.Size = UDim2.new(0, closeSize, 0, closeSize)
 	closeButton.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
 	closeButton.Font = Enum.Font.GothamBold
 	closeButton.TextColor3 = Color3.new(1, 1, 1)
@@ -149,8 +170,8 @@ function Loadout.start()
 	closeButton.Parent = panel
 
 	local list = Instance.new("ScrollingFrame")
-	list.Position = UDim2.new(0, 12, 0, 72)
-	list.Size = UDim2.new(1, -24, 1, -84)
+	list.Position = UDim2.new(0, 12, 0, 74)
+	list.Size = UDim2.new(1, -24, 1, -86)
 	list.BackgroundTransparency = 1
 	list.BorderSizePixel = 0
 	list.ScrollBarThickness = 6
@@ -264,7 +285,7 @@ function Loadout.start()
 		local button = Instance.new("TextButton")
 		button.AnchorPoint = Vector2.new(1, 0.5)
 		button.Position = UDim2.new(1, -10, 0.5, 0)
-		button.Size = UDim2.new(0, 118, 0, 36)
+		button.Size = UDim2.new(0, 118, 0, Responsive.tapSize(36))
 		button.Font = Enum.Font.GothamBold
 		button.TextSize = 14
 		button.TextColor3 = Color3.new(1, 1, 1)
