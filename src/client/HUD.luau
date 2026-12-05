@@ -79,7 +79,7 @@ function HUD.start()
 	local status = label({
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.new(0, 560, 0, 36),
+		Size = UDim2.new(0, 460, 0, 36),
 		BackgroundColor3 = Color3.new(0, 0, 0),
 		BackgroundTransparency = 0.35,
 		Text = "",
@@ -158,6 +158,10 @@ function HUD.refresh(status: TextLabel, bossBar: Frame, bossFill: Frame, bossTex
 		else
 			status.Text = ""
 		end
+
+		-- Wider only while it also shows the arena.
+		local wide = (state == "Intermission" or state == "Starting") and arenaText("") ~= ""
+		status.Size = UDim2.new(0, if wide then 560 else 460, 0, 36)
 
 		local humanoid = if state == "Active" or state == "Ended" then bossHumanoid() else nil
 		if humanoid then

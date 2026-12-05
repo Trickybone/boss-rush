@@ -20,7 +20,7 @@ time, and ask for a screenshot when unsure where something is in Studio's UI
 
 | Folder | Goes to | Contents |
 |---|---|---|
-| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `PlayerData` (DataStore, shop), `Lobby`, `DevMode` (dev tools, server-checked) |
+| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `PlayerData` (DataStore, shop), `Lobby`, `DevMode` (dev tools, server-checked) |
 | `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel` |
 | `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Rarities`, `Sounds`, `Bosses/*` |
 | `src/character` | StarterCharacterScripts | disables health regen |
@@ -115,7 +115,7 @@ name in Workspace, add it here.
 
 | Name in Workspace | What it must contain | Used by |
 |---|---|---|
-| `Arenas` (Folder, optional) | One **Model** per arena. Each Model: a string attribute `DisplayName` (shown in the vote; the Model's name is used if missing), optionally an `Image` attribute (`rbxassetid://…` string or a bare asset id number) for the vote card, and a child **Folder `Spawns`** with parts `Boss` and `Players` (same rule as below). Model names must be unique; they're the arena ids. Arenas sit side by side, far apart; nothing is cloned or moved at runtime. An arena missing its Spawns parts is skipped with a warning. With 2+ arenas players vote during Intermission; with 1 it's always used (no vote). | `ArenaVote`, `RoundManager`, `DevMode` |
+| `Arenas` (Folder, optional) | One **Model** per arena. Each Model: a string attribute `DisplayName` (shown in the vote; the Model's name is used if missing), optionally an `Image` attribute (`rbxassetid://…` string or a bare asset id number) for the vote card, and a child **Folder `Spawns`** with **anchored** parts `Boss` and `Players` (same rule as below). Model names must be unique; they're the arena ids. Arenas sit side by side, far apart; nothing is cloned or moved at runtime. An arena missing its Spawns parts is skipped with a warning. With 2+ arenas players vote during Intermission; with 1 it's always used (no vote). | `Arenas`, `ArenaVote`, `RoundManager`, `DevMode` |
 | `Spawns` (Folder) | Parts `Boss` and `Players` (characters appear 5 studs above each part's centre). Used for rounds only when there's no `Arenas` folder (or no valid arena in it). A `Lobby` part here is only used if the lobby has no `Spawn`. | `RoundManager` |
 | `Lobby` (Model, optional) | `Spawn` part, `Leaderboard` part, a ProximityPrompt named `ShopPrompt`. The owner's lobby is kept. At runtime `Lobby.luau` adds any of these that are missing, plus decorations, in a `Furnishings` folder placed relative to the biggest flat part (the floor). With no `Lobby` model at all, a plain walled floor is made at `Config.LobbyPosition`. | `Lobby` |
 | `Arena` (Model) | The fighting area. Nothing looks it up by name yet. | (none) |

@@ -31,66 +31,23 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Rules = require(Shared.Rules)
 local DevMode = require(script.Parent.DevMode)
+local Arenas = require(script.Parent.Arenas)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local VoteFolder = ReplicatedStorage:WaitForChild("ArenaVote")
 
 local ArenaVote = {}
 
-type Arena = { id: string, name: string, image: string, model: Model }
+type Arena = Arenas.Arena
 
 local arenas: { Arena } = {} -- valid arenas, refreshed each intermission
 local arenaIds: { string } = {}
 local votes: { [Player]: string } = {}
+local lastVoteAt: { [Player]: number } = {}
 local votingOpen = false
 
-local function hasSpawn(spawns: Instance, name: string): boolean
-	local part = spawns:FindFirstChild(name)
-	return part ~= nil and part:IsA("BasePart")
-end
-
--- Reads Workspace.Arenas. Anything that doesn't match the map contract is
--- skipped with a warning, so one broken arena can't stop rounds.
-local function findArenas(): { Arena }
-	local found = {}
-	local folder = workspace:FindFirstChild("Arenas")
-	if not folder then
-		return found
-	end
-	for _, model in folder:GetChildren() do
-		if not model:IsA("Model") then
-			continue
-		end
-		local spawns = model:FindFirstChild("Spawns")
-		if not (spawns and hasSpawn(spawns, "Boss") and hasSpawn(spawns, "Players")) then
-			warn(`Arena "{model.Name}" skipped: it needs a Spawns folder with parts Boss and Players.`)
-			continue
-		end
-		local duplicate = false
-		for _, other in found do
-			duplicate = duplicate or other.id == model.Name
-		end
-		if duplicate then
-			warn(`Arena "{model.Name}" skipped: another arena has the same name.`)
-			continue
-		end
-		local displayName = model:GetAttribute("DisplayName")
-		local image = model:GetAttribute("Image")
-		if typeof(image) == "number" then
-			image = `rbxassetid://{image}` -- a bare asset id number works too
-		end
-		table.insert(found, {
-			id = model.Name,
-			name = if typeof(displayName) == "string" and displayName ~= "" then displayName else model.Name,
-			image = if typeof(image) == "string" then image else "",
-			model = model,
-		})
-	end
-	-- Same order for everyone, every round.
-	table.sort(found, function(a, b)
-		return a.id < b.id
-	end)
-	return found
-end
+-- Ignore vote changes faster than this, so a spamming client can't flood
+-- everyone with vote-count updates.
+local VOTE_COOLDOWN = 0.25
 
 local function arenaById(id: string): Arena?
 	for _, arena in arenas do
@@ -139,7 +96,7 @@ end
 
 -- Called at the start of every Intermission.
 function ArenaVote.open()
-	arenas = findArenas()
+	arenas = Arenas.find(true)
 	arenaIds = {}
 	for _, arena in arenas do
 		table.insert(arenaIds, arena.id)
@@ -204,6 +161,14 @@ local function onVote(player: Player, choice: unknown)
 	if not Rules.isValidVote(choice, arenaIds, votingOpen) then
 		return
 	end
+	if votes[player] == choice then
+		return -- same vote again: nothing changes
+	end
+	local now = os.clock()
+	if now - (lastVoteAt[player] or 0) < VOTE_COOLDOWN then
+		return
+	end
+	lastVoteAt[player] = now
 	votes[player] = choice :: string
 	player:SetAttribute("VotedArena", choice)
 	publishCounts()
@@ -214,6 +179,7 @@ function ArenaVote.start()
 	setNext(nil)
 	Remotes.VoteArena.OnServerEvent:Connect(onVote)
 	Players.PlayerRemoving:Connect(function(player)
+		lastVoteAt[player] = nil
 		if votes[player] then
 			votes[player] = nil
 			publishCounts()
