@@ -3,6 +3,7 @@
 
 require(script.SoundPlayer).start()
 require(script.HUD).start()
+require(script.BossIntro).start()
 require(script.WeaponInput).start()
 require(script.Spectate).start()
 require(script.Movement).start()
