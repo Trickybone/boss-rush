@@ -17,7 +17,7 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
 
 ## Next
 
-- [ ] **Fill in sound and music IDs** (Studio)
+- [ ] **Fill in sound and music IDs** (Studio) [ready for review: sounds-music]
   Use `search_asset` to find free, public audio for every empty `Id` in
   `src/shared/Sounds.luau` (weapons, boss abilities, hits, countdown, lobby and
   fight music, win/lose stings). Done when every entry has a working Id and a
