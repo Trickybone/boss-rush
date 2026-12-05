@@ -4,6 +4,7 @@
 
 return {
 	DisplayName = "The Summoner",
+	Description = "Raises an army of minions to hunt you down.",
 	Scale = 1.4,
 	BaseHealth = 320,
 	HealthPerPlayer = 240,

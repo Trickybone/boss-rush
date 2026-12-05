@@ -3,6 +3,7 @@
 
 return {
 	DisplayName = "The Warlock",
+	Description = "Rains fire from afar and blinks out of reach.",
 	Scale = 1.3,
 	BaseHealth = 300,
 	HealthPerPlayer = 220,
