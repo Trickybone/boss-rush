@@ -69,12 +69,14 @@ local handlers: { [string]: (Context, any) -> boolean } = {}
 function handlers.Slam(ctx, a)
 	local center = Effects.groundAt(ctx.root.Position) or ctx.root.Position
 	Effects.circle(center, a.Radius, a.WindUp, ctx.def.Color)
+	Effects.sound("Warning", center)
 	task.spawn(function()
 		task.wait(a.WindUp)
 		if not stillGoing(ctx) then
 			return
 		end
 		Effects.burst(center, a.Radius, ctx.def.Color)
+		Effects.sound("Slam", center)
 		Combat.blast(ctx.player, center, a.Radius, a.Damage, a.Knockback, a.Lift)
 	end)
 	return true
@@ -92,6 +94,7 @@ function handlers.Charge(ctx, a)
 			return
 		end
 		Remotes.ApplyVelocity:FireClient(ctx.player, direction * a.Speed, a.Duration)
+		Effects.sound("Charge", ctx.root.Position)
 
 		local alreadyHit: { [Humanoid]: boolean } = {}
 		local stopAt = os.clock() + a.Duration
@@ -125,6 +128,7 @@ function handlers.Leap(ctx, a)
 	local upward = (rise + 0.5 * workspace.Gravity * airTime * airTime) / airTime
 
 	Effects.circle(landing, a.Radius, airTime, ctx.def.Color)
+	Effects.sound("Leap", start)
 	Remotes.ApplyVelocity:FireClient(ctx.player, sideways + Vector3.new(0, upward, 0), airTime)
 	task.spawn(function()
 		task.wait(airTime)
@@ -133,6 +137,7 @@ function handlers.Leap(ctx, a)
 		end
 		local center = Effects.groundAt(ctx.root.Position) or ctx.root.Position
 		Effects.burst(center, a.Radius, ctx.def.Color)
+		Effects.sound("Slam", center)
 		Combat.blast(ctx.player, center, a.Radius, a.Damage, a.Knockback, a.Lift)
 	end)
 	return true
@@ -150,6 +155,7 @@ function handlers.Blink(ctx, a)
 	local facing = aimDirection(ctx)
 	ctx.character:PivotTo(CFrame.lookAt(position, position + facing))
 	Effects.burst(position, 6, ctx.def.Color)
+	Effects.sound("Blink", position)
 	return true
 end
 
@@ -161,6 +167,7 @@ function handlers.Meteor(ctx, a)
 		return false
 	end
 	Effects.circle(spot, a.Radius, a.Delay, ctx.def.Color)
+	Effects.sound("Warning", spot)
 
 	local rock = Effects.part(ctx.def.Color, a.Delay)
 	rock.Shape = Enum.PartType.Ball
@@ -177,6 +184,7 @@ function handlers.Meteor(ctx, a)
 			return
 		end
 		Effects.burst(spot, a.Radius, ctx.def.Color)
+		Effects.sound("Explosion", spot)
 		Combat.blast(ctx.player, spot, a.Radius, a.Damage, a.Knockback, a.Lift)
 	end)
 	return true

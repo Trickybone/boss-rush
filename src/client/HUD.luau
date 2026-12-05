@@ -137,7 +137,7 @@ function HUD.refresh(status: TextLabel, bossBar: Frame, bossFill: Frame, bossTex
 		elseif state == "Intermission" then
 			status.Text = `Round starts in {timeLeft}s`
 		elseif state == "Starting" then
-			status.Text = "Get ready..."
+			status.Text = if timeLeft > 0 then `Get ready... {timeLeft}` else "Get ready..."
 		elseif state == "Active" then
 			local role = if player.Team and player.Team.Name == "Boss" then "You are the BOSS" else `{aliveFighters()} fighters alive`
 			status.Text = `{formatTime(timeLeft)}  ·  {role}`

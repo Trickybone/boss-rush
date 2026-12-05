@@ -4,6 +4,9 @@
 local Players = game:GetService("Players")
 local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Sounds = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Sounds"))
 
 local Effects = {}
 
@@ -86,6 +89,26 @@ function Effects.burst(center: Vector3, radius: number, color: Color3)
 		Size = Vector3.one * radius * 2,
 		Transparency = 1,
 	}):Play()
+end
+
+-- Plays a sound from Sounds.luau at a spot in the world, for everyone.
+-- Does nothing if that sound has no Id yet.
+function Effects.sound(name: string, position: Vector3)
+	local info = Sounds[name]
+	if not (info and info.Id ~= "") then
+		return
+	end
+	local holder = Effects.part(Color3.new(), 6)
+	holder.Transparency = 1
+	holder.Size = Vector3.one
+	holder.Position = position
+	local sound = Instance.new("Sound")
+	sound.SoundId = info.Id
+	sound.Volume = info.Volume or 0.5
+	sound.RollOffMaxDistance = 300
+	sound.Parent = holder
+	holder.Parent = workspace
+	sound:Play()
 end
 
 return Effects

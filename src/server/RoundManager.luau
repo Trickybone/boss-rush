@@ -8,6 +8,7 @@
 --   BossUserId    UserId of this round's boss (0 when there is none)
 --   BossName      the boss's DisplayName
 --   BossId        name of the boss's module in Shared.Bosses
+--   BossLow       true once the boss drops below Config.BossLowThreshold
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,6 +19,7 @@ local Config = require(Shared.Config)
 local Combat = require(script.Parent.Combat)
 local BossAbilities = require(script.Parent.BossAbilities)
 local PlayerData = require(script.Parent.PlayerData)
+local Lobby = require(script.Parent.Lobby)
 local Weapons = require(Shared.Weapons)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -63,6 +65,12 @@ local function announce(text: string)
 end
 
 local function spawnPosition(kind: string): Vector3
+	if kind == "Lobby" then
+		local lobbySpawn = Lobby.spawnPosition()
+		if lobbySpawn then
+			return lobbySpawn
+		end
+	end
 	local folder = workspace:FindFirstChild("Spawns")
 	local part = folder and folder:FindFirstChild(kind)
 	if part and part:IsA("BasePart") then
@@ -166,7 +174,7 @@ local function roundPoints(player: Player, isBoss: boolean, won: boolean): (numb
 end
 
 local function pickBoss(candidates: { Player }): Player
-	-- Avoid giving the same person the boss twice in a row.
+	-- Random, but avoid giving the same person the boss twice in a row.
 	local pool = {}
 	for _, player in candidates do
 		if player ~= lastBoss then
@@ -189,6 +197,27 @@ local function countAliveFighters(fighters: { Player }): number
 	return alive
 end
 
+-- Stops (or restores) everyone's movement for the pre-round countdown.
+local function setFrozen(players: { Player }, frozen: boolean)
+	for _, player in players do
+		local character, humanoid = Combat.aliveCharacter(player)
+		if character and humanoid then
+			if frozen then
+				humanoid:SetAttribute("NormalWalkSpeed", humanoid.WalkSpeed)
+				humanoid:SetAttribute("NormalJumpHeight", humanoid.JumpHeight)
+				humanoid:SetAttribute("NormalJumpPower", humanoid.JumpPower)
+				humanoid.WalkSpeed = 0
+				humanoid.JumpHeight = 0
+				humanoid.JumpPower = 0
+			else
+				humanoid.WalkSpeed = humanoid:GetAttribute("NormalWalkSpeed") or 16
+				humanoid.JumpHeight = humanoid:GetAttribute("NormalJumpHeight") or 7.2
+				humanoid.JumpPower = humanoid:GetAttribute("NormalJumpPower") or 50
+			end
+		end
+	end
+end
+
 local function runRound()
 	local participants = Players:GetPlayers()
 	if #participants < Config.MinPlayers then
@@ -205,7 +234,9 @@ local function runRound()
 		end
 	end
 
+	setTimeLeft(0) -- before "Starting", so clients don't beep for it
 	setState("Starting")
+	ReplicatedStorage:SetAttribute("BossLow", false)
 	Combat.stats = {}
 	Combat.bossPlayer = boss
 	Combat.bossDef = def
@@ -231,16 +262,44 @@ local function runRound()
 		task.wait(0.1)
 	end
 
-	announce(`{boss.DisplayName} is {def.DisplayName}! Take them down!`)
+	-- Countdown: everyone frozen in place.
+	announce(`{boss.DisplayName} is {def.DisplayName}! Get ready...`)
+	setFrozen(participants, true)
+	for secondsLeft = Config.CountdownTime, 1, -1 do
+		setTimeLeft(secondsLeft)
+		task.wait(1)
+	end
+	setFrozen(participants, false)
+
+	-- Short spawn protection for fighters (damage skips anyone with a ForceField).
+	for _, player in fighters do
+		local character = Combat.aliveCharacter(player)
+		if character then
+			local shield = Instance.new("ForceField")
+			shield.Parent = character
+			task.delay(Config.SpawnProtection, function()
+				shield:Destroy()
+			end)
+		end
+	end
+
+	announce("FIGHT!")
 	setState("Active")
 	Combat.enabled = true
+	local bossLowAnnounced = false
 
 	local deadline = os.clock() + Config.RoundTime
 	local result
 	while true do
 		task.wait(0.2)
 		setTimeLeft(deadline - os.clock())
-		local bossAlive = boss.Parent ~= nil and Combat.aliveCharacter(boss) ~= nil
+		local bossCharacter, bossHumanoid = Combat.aliveCharacter(boss)
+		local bossAlive = boss.Parent ~= nil and bossCharacter ~= nil
+		if bossAlive and not bossLowAnnounced and bossHumanoid.Health / bossHumanoid.MaxHealth < Config.BossLowThreshold then
+			bossLowAnnounced = true
+			ReplicatedStorage:SetAttribute("BossLow", true)
+			announce(`{def.DisplayName} is almost down! Finish it!`)
+		end
 		if not bossAlive then
 			result = "PlayersWin"
 			break
@@ -289,8 +348,12 @@ local function cleanUpRound()
 	ReplicatedStorage:SetAttribute("BossUserId", 0)
 	ReplicatedStorage:SetAttribute("BossName", "")
 	ReplicatedStorage:SetAttribute("BossId", "")
+	ReplicatedStorage:SetAttribute("BossLow", false)
 	for _, player in Players:GetPlayers() do
-		task.spawn(spawnInLobby, player)
+		-- People already waiting in the lobby can stay where they are.
+		if player.Team ~= LobbyTeam or not Combat.aliveCharacter(player) then
+			task.spawn(spawnInLobby, player)
+		end
 	end
 end
 
@@ -300,24 +363,24 @@ local function onPlayerAdded(player: Player)
 	player.CharacterAdded:Connect(function(character)
 		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 		humanoid.Died:Connect(function()
-			-- During a round the dead stay dead (and spectate). Otherwise
-			-- respawn them in the lobby.
-			if getState() == "Active" then
+			-- Fighters and the boss who die during a round stay dead (and
+			-- spectate). Anyone else respawns in the lobby.
+			local function inRound(): boolean
+				local state = getState()
+				return player.Team ~= LobbyTeam and (state == "Active" or state == "Starting")
+			end
+			if inRound() then
 				return
 			end
 			task.wait(Config.LobbyRespawnTime)
-			local state = getState()
-			if player.Parent and player.Character == character and state ~= "Active" and state ~= "Starting" then
+			if player.Parent and player.Character == character and not inRound() then
 				spawnInLobby(player)
 			end
 		end)
 	end)
 
-	-- Players who join mid-round wait (spectating) until the next one.
-	local state = getState()
-	if state ~= "Active" and state ~= "Starting" then
-		spawnInLobby(player)
-	end
+	-- New players wait in the lobby, even if a round is running.
+	spawnInLobby(player)
 end
 
 local function loop()
@@ -357,6 +420,9 @@ function RoundManager.start()
 	ReplicatedStorage:SetAttribute("BossUserId", 0)
 	ReplicatedStorage:SetAttribute("BossName", "")
 	ReplicatedStorage:SetAttribute("BossId", "")
+
+	ReplicatedStorage:SetAttribute("BossLow", false)
+	Lobby.start()
 
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	for _, player in Players:GetPlayers() do

@@ -89,15 +89,23 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	if victim == nil or victim == attacker or victim.Team == attacker.Team then
 		return false
 	end
-	if humanoid:FindFirstChildOfClass("ForceField") then
-		return false
+	if humanoid.Parent and humanoid.Parent:FindFirstChildOfClass("ForceField") then
+		return false -- spawn protection
 	end
 	local dealt = math.min(amount, humanoid.Health)
 	humanoid:TakeDamage(amount)
+	local killed = humanoid.Health <= 0
 	local stats = statsFor(attacker)
 	stats.Damage += dealt
-	if humanoid.Health <= 0 then
+	if killed then
 		stats.Kills += 1
+		Remotes.KillFeed:FireAllClients(attacker.DisplayName, victim.DisplayName, attacker == Combat.bossPlayer)
+	end
+
+	-- Hit marker and damage number for the attacker.
+	local root = humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root then
+		Remotes.HitConfirm:FireClient(attacker, root.Position + Vector3.new(0, 3, 0), math.ceil(dealt), killed, false)
 	end
 	return true
 end
@@ -161,6 +169,10 @@ function Combat.heal(healer: Player, humanoid: Humanoid, amount: number): boolea
 	end
 	humanoid.Health += healed
 	statsFor(healer).Healing += healed
+	local root = humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root then
+		Remotes.HitConfirm:FireClient(healer, root.Position + Vector3.new(0, 3, 0), math.ceil(healed), false, true)
+	end
 	return true
 end
 
@@ -219,6 +231,7 @@ local function fireMelee(player: Player, character: Model, root: BasePart, def)
 		Combat.damage(player, humanoid, def.Damage)
 	end
 	Effects.burst(center, def.Radius, if Combat.bossDef then Combat.bossDef.Color else Color3.new(1, 0, 0))
+	Effects.sound(def.Name or "Smash", center)
 end
 
 -- A ball that flies in a straight line and explodes on the first thing it hits.
@@ -257,6 +270,7 @@ local function fireProjectile(player: Player, character: Model, root: BasePart, 
 		end
 		ball:Destroy()
 		Effects.burst(position, def.Radius, def.Color)
+		Effects.sound("Explosion", position)
 		Combat.blast(player, position, def.Radius, def.Damage, def.Knockback, 15)
 	end)
 end
@@ -302,6 +316,9 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 		return
 	end
 	times[weaponName] = now
+	if def.Kind ~= "Melee" then
+		Effects.sound(weaponName, root.Position)
+	end
 
 	if def.Kind == "Melee" then
 		fireMelee(player, character, root, def)

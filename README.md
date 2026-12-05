@@ -46,3 +46,22 @@ published, and in Studio only with Game Settings → Security → "Enable
 Studio Access to API Services" on. Studio helpers in `Config`:
 `StudioUnlockAll` (every weapon usable) and `StudioTestPoints` (starting
 points when saved data can't load).
+
+## Sounds and music
+
+Every sound the game plays is listed in `src/shared/Sounds.luau`. Fill in
+each `Id` with a Roblox audio asset (`rbxassetid://...`); empty ones are
+silent. Server-side world sounds go through `Effects.sound`, local ones
+(hit sounds, music, beeps) through `src/client/SoundPlayer.luau`.
+
+## Lobby and round flow
+
+If Workspace has no Model named `Lobby`, `src/server/Lobby.luau` builds a
+simple one at `Config.LobbyPosition`, with a shop stand and a leaderboard.
+To use your own, build a Model named `Lobby` in Studio with a `Spawn` part
+(optional: a `Leaderboard` part and a ProximityPrompt named `ShopPrompt`).
+
+The boss is picked at random each round (never the same player twice in a
+row when there's a choice). Each round starts with a frozen countdown
+(`Config.CountdownTime`) and fighters get a short force field
+(`Config.SpawnProtection`).

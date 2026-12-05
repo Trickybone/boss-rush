@@ -5,6 +5,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Weapons = require(Shared:WaitForChild("Weapons"))
@@ -290,6 +291,12 @@ function Loadout.start()
 
 	openButton.Activated:Connect(toggle)
 	closeButton.Activated:Connect(toggle)
+	-- The shop stand in the lobby.
+	ProximityPromptService.PromptTriggered:Connect(function(prompt)
+		if prompt.Name == "ShopPrompt" and not panel.Visible then
+			toggle()
+		end
+	end)
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if not gameProcessed and input.KeyCode == Enum.KeyCode.L then
 			toggle()

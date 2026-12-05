@@ -21,6 +21,19 @@ local Config = {
 	},
 	PlayerSpawnSpread = 20, -- fighters spawn in a square this many studs wide
 
+	-- Round start: everyone is frozen for a short countdown, then fighters
+	-- get a force field so they can't be hit the instant the fight starts.
+	CountdownTime = 3,
+	SpawnProtection = 3, -- seconds
+
+	-- "The boss is almost dead!" alert when its health drops below this.
+	BossLowThreshold = 0.25,
+
+	-- The lobby. If Workspace has no Model named "Lobby", a simple one is
+	-- built here when the server starts. Build your own Model named "Lobby"
+	-- in Studio (with a part named "Spawn" in it) to replace it.
+	LobbyPosition = Vector3.new(0, 0, 450),
+
 	-- Weapons and points.
 	StarterWeapon = "Blaster", -- everyone owns this
 	-- Points earned each round, spent on weapons in the shop.

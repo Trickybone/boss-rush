@@ -28,6 +28,12 @@
         },
         "BuyWeapon": {
           "$className": "RemoteFunction"
+        },
+        "HitConfirm": {
+          "$className": "RemoteEvent"
+        },
+        "KillFeed": {
+          "$className": "RemoteEvent"
         }
       }
     },
