@@ -81,7 +81,10 @@ function Rules.checkPurchase(data: Data, name: unknown): (boolean, string?)
 end
 
 -- Points a player earned this round, and a readable breakdown.
-function Rules.roundPoints(stats: Stats?, isBoss: boolean, won: boolean): (number, string)
+-- `activeSeconds` is how long the fight lasted (nil = a full round). A
+-- round shorter than Config.Points.MinRoundTime pays no "played" or "win"
+-- bonus, so resetting at the start of every round can't farm points.
+function Rules.roundPoints(stats: Stats?, isBoss: boolean, won: boolean, activeSeconds: number?): (number, string)
 	local s = stats or { Damage = 0, Healing = 0, Kills = 0 }
 	local rules = Config.Points
 	local total = 0
@@ -100,11 +103,74 @@ function Rules.roundPoints(stats: Stats?, isBoss: boolean, won: boolean): (numbe
 	else
 		add("boss kill", s.Kills * rules.BossKillBonus)
 	end
-	add("played", rules.Participation)
-	if won then
-		add("win", rules.WinBonus)
+	local longEnough = activeSeconds == nil or activeSeconds >= (rules.MinRoundTime or 0)
+	if longEnough then
+		add("played", rules.Participation)
+		if won then
+			add("win", rules.WinBonus)
+		end
 	end
 	return total, table.concat(parts, ", ")
+end
+
+-- Teams -------------------------------------------------------------------
+-- Only the two round teams fight. Anyone else (the "Lobby" team, or no
+-- team) can't hurt or be hurt, so nobody can farm kills on lobby players.
+
+function Rules.isRoundTeam(teamName: string?): boolean
+	return teamName == "Players" or teamName == "Boss"
+end
+
+-- Can someone on `attackerTeam` hurt someone on `victimTeam`? Both must be
+-- in the round, on different sides. (Dummies and minions pass their
+-- DummyTeam attribute as their team.)
+function Rules.isEnemy(attackerTeam: string?, victimTeam: string?): boolean
+	return Rules.isRoundTeam(attackerTeam) and Rules.isRoundTeam(victimTeam) and attackerTeam ~= victimTeam
+end
+
+-- Rate limit ---------------------------------------------------------------
+
+-- Lets an action through at most once every `cooldown` seconds per key
+-- (usually a Player). `lastTimes` remembers when each key last got
+-- through; `now` is the current time (os.clock() in the game).
+-- Returns true if the action may go ahead.
+function Rules.throttle(lastTimes: { [any]: number }, key: any, now: number, cooldown: number): boolean
+	local last = lastTimes[key]
+	if last and now - last < cooldown then
+		return false
+	end
+	lastTimes[key] = now
+	return true
+end
+
+-- Movement checks ----------------------------------------------------------
+-- Characters move on each player's device, so the server checks the
+-- positions it sees. These are kept generous: a false alarm hurts an
+-- honest player more than a missed cheat hurts the game.
+
+-- Did the character move further sideways in `dt` seconds than walking
+-- (plus lag slack) allows? Falling and jumping (up/down) are ignored.
+function Rules.movedTooFar(from: Vector3, to: Vector3, walkSpeed: number, dt: number): boolean
+	local anti = Config.AntiCheat
+	local dx, dz = to.X - from.X, to.Z - from.Z
+	local sideways = math.sqrt(dx * dx + dz * dz)
+	local allowed = math.max(walkSpeed, 0) * anti.SpeedTolerance * dt + anti.SpeedSlack
+	-- NaN (a broken position) never compares as smaller, so treat it as too far.
+	return not (sideways <= allowed)
+end
+
+-- Is `position` inside a box (an arena Model's GetBoundingBox: centre
+-- `boxCFrame`, size `boxSize`), with Config.AntiCheat.BoundsMargin extra
+-- room sideways and below, and BoundsHeight above?
+function Rules.isInBounds(boxCFrame: CFrame, boxSize: Vector3, position: Vector3): boolean
+	local anti = Config.AntiCheat
+	local localPos = boxCFrame:PointToObjectSpace(position)
+	local half = boxSize / 2
+	local margin = anti.BoundsMargin
+	return math.abs(localPos.X) <= half.X + margin
+		and math.abs(localPos.Z) <= half.Z + margin
+		and localPos.Y >= -half.Y - margin
+		and localPos.Y <= half.Y + anti.BoundsHeight
 end
 
 -- True for a real, finite Vector3 (rejects junk sent by exploiters).

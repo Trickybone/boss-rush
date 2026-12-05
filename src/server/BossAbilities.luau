@@ -21,6 +21,7 @@ local TweenService = game:GetService("TweenService")
 local Combat = require(script.Parent.Combat)
 local Effects = require(script.Parent.Effects)
 local DevMode = require(script.Parent.DevMode)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local BossAbilities = {}
@@ -35,6 +36,11 @@ type Context = {
 }
 
 local lastUsed: { [string]: number } = {}
+-- When each player last got past the rate limit in onUseAbility.
+local lastRequest: { [Player]: number } = {}
+-- A failed ability (e.g. aimed over the void) spends no cooldown, so
+-- without this a cheater could ask thousands of times a second.
+local REQUEST_COOLDOWN = 0.1
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -102,6 +108,7 @@ function handlers.Charge(ctx, a)
 			return
 		end
 		Remotes.ApplyVelocity:FireClient(ctx.player, direction * a.Speed, a.Duration)
+		Combat.excuseMovement(ctx.player, a.Duration)
 		Effects.sound(a.ImpactSound or "Charge", ctx.root.Position)
 
 		local alreadyHit: { [Humanoid]: boolean } = {}
@@ -138,6 +145,7 @@ function handlers.Leap(ctx, a)
 	Effects.circle(landing, a.Radius, airTime, ctx.def.Color)
 	Effects.sound(a.CastSound or "Leap", start)
 	Remotes.ApplyVelocity:FireClient(ctx.player, sideways + Vector3.new(0, upward, 0), airTime)
+	Combat.excuseMovement(ctx.player, airTime)
 	task.spawn(function()
 		task.wait(airTime)
 		if not stillGoing(ctx) then
@@ -161,6 +169,7 @@ function handlers.Blink(ctx, a)
 	Effects.burst(ctx.root.Position, 6, ctx.def.Color)
 	local position = spot + Vector3.new(0, standHeight(ctx), 0)
 	local facing = aimDirection(ctx)
+	Combat.excuseMovement(ctx.player, 0) -- a teleport the server made
 	ctx.character:PivotTo(CFrame.lookAt(position, position + facing))
 	Effects.burst(position, 6, ctx.def.Color)
 	Effects.sound(a.CastSound or "Blink", position)
@@ -446,6 +455,9 @@ local function onUseAbility(player: Player, name: unknown, target: unknown)
 	if not Combat.enabled or player ~= Combat.bossPlayer then
 		return
 	end
+	if not Rules.throttle(lastRequest, player, os.clock(), REQUEST_COOLDOWN) then
+		return -- asking too fast
+	end
 	if typeof(name) ~= "string" or not Combat.isPosition(target) then
 		return
 	end
@@ -500,6 +512,9 @@ end
 
 function BossAbilities.start()
 	Remotes.UseAbility.OnServerEvent:Connect(onUseAbility)
+	Players.PlayerRemoving:Connect(function(player)
+		lastRequest[player] = nil
+	end)
 end
 
 return BossAbilities

@@ -23,6 +23,8 @@ local PlayerData = require(script.Parent.PlayerData)
 local Lobby = require(script.Parent.Lobby)
 local DevMode = require(script.Parent.DevMode)
 local ArenaVote = require(script.Parent.ArenaVote)
+local MovementCheck = require(script.Parent.MovementCheck)
+local Rules = require(Shared.Rules)
 local Weapons = require(Shared.Weapons)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -154,33 +156,6 @@ local function setUpFighter(player: Player)
 end
 
 local lastBoss: Player? = nil
-
--- Points a player earned this round, and a readable breakdown.
-local function roundPoints(player: Player, isBoss: boolean, won: boolean): (number, string)
-	local stats = Combat.stats[player] or { Damage = 0, Healing = 0, Kills = 0 }
-	local rules = Config.Points
-	local total = 0
-	local parts = {}
-	local function add(label: string, amount: number)
-		amount = math.floor(amount)
-		if amount > 0 then
-			total += amount
-			table.insert(parts, `{label} {amount}`)
-		end
-	end
-	add("damage", stats.Damage * rules.PerDamage)
-	add("healing", stats.Healing * rules.PerHeal)
-	if isBoss then
-		add("kills", stats.Kills * rules.FighterKillBonus)
-	else
-		add("boss kill", stats.Kills * rules.BossKillBonus)
-	end
-	add("played", rules.Participation)
-	if won then
-		add("win", rules.WinBonus)
-	end
-	return total, table.concat(parts, ", ")
-end
 
 -- Fewest players needed to start (dev solo mode lowers it to 1).
 local function minPlayers(): number
@@ -333,6 +308,7 @@ local function runRound()
 	announce("FIGHT!")
 	setState("Active")
 	Combat.enabled = true
+	local fightStartedAt = os.clock() -- short rounds pay fewer points
 	local bossLowAnnounced = false
 
 	local deadline = os.clock() + Config.RoundTime
@@ -364,6 +340,7 @@ local function runRound()
 	end
 
 	Combat.enabled = false
+	local fightSeconds = os.clock() - fightStartedAt
 	setState("Ended")
 	if result == "PlayersWin" then
 		announce(`Players win! {def.DisplayName} has fallen.`)
@@ -384,7 +361,8 @@ local function runRound()
 			if won then
 				PlayerData.addWin(player)
 			end
-			local points, breakdown = roundPoints(player, isBoss, won)
+			-- The maths is in Shared/Rules.luau (tested in tests/rules.spec.luau).
+			local points, breakdown = Rules.roundPoints(Combat.stats[player], isBoss, won, fightSeconds)
 			PlayerData.addPoints(player, points)
 			Remotes.RoundSummary:FireClient(player, points, breakdown, won)
 		end
@@ -469,6 +447,7 @@ local function loop()
 				arena = nil
 			end
 			currentArena = arena
+			MovementCheck.setArena(arena) -- the anti-cheat's arena bounds
 			local ok, err = pcall(runRound)
 			if not ok then
 				warn("Round crashed:", err)

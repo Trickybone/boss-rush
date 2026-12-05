@@ -36,6 +36,11 @@ end
 
 local lastFired: { [Player]: { [string]: number } } = {}
 
+-- The name of the player's team, or nil.
+local function teamName(player: Player): string?
+	return player.Team and player.Team.Name
+end
+
 -- Returns character, humanoid, root part if the player is alive, else nil.
 function Combat.aliveCharacter(player: Player)
 	local character = player.Character
@@ -84,24 +89,28 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	local model = humanoid.Parent
 	local victim = Players:GetPlayerFromCharacter(model)
 	local victimName
+	local victimTeam: string?
 	if victim then
-		-- No friendly fire, no hurting yourself.
-		if victim == attacker or victim.Team == attacker.Team then
-			return false
+		if victim == attacker then
+			return false -- no hurting yourself
 		end
 		if victim:GetAttribute("DevGod") then
 			return false -- dev god mode
 		end
 		victimName = victim.DisplayName
+		victimTeam = victim.Team and victim.Team.Name
 	elseif model and model:GetAttribute("DummyTeam") then
-		-- An NPC (dev training dummy or boss minion): hurt by anyone not on
-		-- the team it belongs to.
-		if attacker.Team and attacker.Team.Name == model:GetAttribute("DummyTeam") then
-			return false
-		end
+		-- An NPC (dev training dummy or boss minion): it fights for the team
+		-- in its DummyTeam attribute.
 		victimName = model.Name
+		victimTeam = model:GetAttribute("DummyTeam")
 	else
 		return false -- not a player or a dummy
+	end
+	-- Only the boss and the fighters fight, on opposite sides: no friendly
+	-- fire, and nobody can hurt (or farm kill points on) lobby players.
+	if not Rules.isEnemy(teamName(attacker), victimTeam) then
+		return false
 	end
 	if model and model:FindFirstChildOfClass("ForceField") then
 		return false -- spawn protection
@@ -134,7 +143,17 @@ function Combat.push(humanoid: Humanoid, velocity: Vector3, hold: number?)
 	local player = Players:GetPlayerFromCharacter(humanoid.Parent)
 	if player then
 		Remotes.ApplyVelocity:FireClient(player, velocity, hold or 0.25)
+		Combat.excuseMovement(player, hold or 0.25)
 	end
+end
+
+-- Moves the server caused (knockback, charge, leap, blink) are fast on
+-- purpose: tell MovementCheck not to treat them as cheating. The extra
+-- seconds cover the flight after the push and network lag.
+Combat.movementExcusedUntil = {} :: { [Player]: number }
+function Combat.excuseMovement(player: Player, seconds: number)
+	local untilTime = os.clock() + seconds + 1.5
+	Combat.movementExcusedUntil[player] = math.max(Combat.movementExcusedUntil[player] or 0, untilTime)
 end
 
 -- Every living humanoid with a part inside the sphere, once each.
@@ -296,6 +315,9 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 	if not Combat.enabled or typeof(weaponName) ~= "string" then
 		return
 	end
+	if not Rules.isRoundTeam(teamName(player)) then
+		return -- lobby players aren't in the fight
+	end
 	local character, _, root = Combat.aliveCharacter(player)
 	if not character then
 		return
@@ -352,6 +374,7 @@ function Combat.start()
 	Remotes.FireWeapon.OnServerEvent:Connect(onFireWeapon)
 	Players.PlayerRemoving:Connect(function(player)
 		lastFired[player] = nil
+		Combat.movementExcusedUntil[player] = nil
 	end)
 end
 
