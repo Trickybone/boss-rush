@@ -10,6 +10,7 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Weapons = require(Shared:WaitForChild("Weapons"))
 local Rarities = require(Shared:WaitForChild("Rarities"))
+local Rules = require(Shared:WaitForChild("Rules"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local player = Players.LocalPlayer
@@ -51,10 +52,7 @@ local function statLine(weapon): string
 	return `{weapon.Damage} dmg · {rate}`
 end
 
-local function priceOf(weapon): number
-	local rarity = Rarities[weapon.Rarity]
-	return weapon.Price or (rarity and rarity.Price) or 0
-end
+local priceOf = Rules.priceOf -- the same price the server charges
 
 local function ownedSet(): { [string]: boolean }
 	local set = {}

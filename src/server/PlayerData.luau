@@ -21,17 +21,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Weapons = require(Shared.Weapons)
-local Rarities = require(Shared.Rarities)
+local Rules = require(Shared.Rules)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local PlayerData = {}
 
-type Data = {
-	Points: number,
-	Owned: { [string]: boolean },
-	Equipped: string,
-	Wins: number,
-}
+type Data = Rules.Data
 
 type Session = {
 	data: Data,
@@ -55,39 +50,10 @@ local studioUnlockAll = Config.StudioUnlockAll and RunService:IsStudio()
 
 local sessions: { [Player]: Session } = {}
 
-local function defaultData(): Data
-	return {
-		Points = 0,
-		Owned = { [Config.StarterWeapon] = true },
-		Equipped = Config.StarterWeapon,
-		Wins = 0,
-	}
-end
-
--- Turns whatever was stored into valid data (drops removed weapons, etc).
-local function sanitize(raw: any): Data
-	local data = defaultData()
-	if typeof(raw) ~= "table" then
-		return data
-	end
-	if typeof(raw.Owned) == "table" then
-		for name, owned in raw.Owned do
-			if owned == true and Weapons[name] then
-				data.Owned[name] = true
-			end
-		end
-	end
-	if typeof(raw.Equipped) == "string" and data.Owned[raw.Equipped] then
-		data.Equipped = raw.Equipped
-	end
-	if typeof(raw.Wins) == "number" then
-		data.Wins = math.max(0, math.floor(raw.Wins))
-	end
-	if typeof(raw.Points) == "number" then
-		data.Points = math.max(0, math.floor(raw.Points))
-	end
-	return data
-end
+-- The pure rules (default data, sanitising, shop checks) live in
+-- Shared/Rules.luau so the automated tests can check them.
+local defaultData = Rules.defaultData
+local sanitize = Rules.sanitize
 
 local function storeKey(player: Player): string
 	return `u_{player.UserId}`
@@ -216,8 +182,7 @@ function PlayerData.priceOf(name: string): number?
 	if not weapon then
 		return nil
 	end
-	local rarity = Rarities[weapon.Rarity]
-	return weapon.Price or (rarity and rarity.Price) or 0
+	return Rules.priceOf(weapon)
 end
 
 -- Shop purchase. Returns (success, message for the player).
@@ -226,16 +191,11 @@ local function onBuyWeapon(player: Player, name: unknown): (boolean, string)
 	if not session then
 		return false, "Your data is still loading."
 	end
-	if typeof(name) ~= "string" or Weapons[name] == nil then
-		return false, "That weapon doesn't exist."
+	local ok, problem = Rules.checkPurchase(session.data, name)
+	if not ok then
+		return false, problem :: string
 	end
-	if session.data.Owned[name] then
-		return false, "You already own that."
-	end
-	local price = PlayerData.priceOf(name) :: number
-	if session.data.Points < price then
-		return false, `You need {price - session.data.Points} more points.`
-	end
+	local price = PlayerData.priceOf(name :: string) :: number
 
 	session.data.Points -= price
 	session.data.Owned[name] = true

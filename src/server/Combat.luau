@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 local Effects = require(script.Parent.Effects)
 local DevMode = require(script.Parent.DevMode)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -50,13 +51,8 @@ function Combat.aliveCharacter(player: Player)
 end
 
 -- True for a real, finite Vector3 (rejects junk sent by exploiters).
-function Combat.isPosition(value: unknown): boolean
-	if typeof(value) ~= "Vector3" then
-		return false
-	end
-	local magnitude = (value :: Vector3).Magnitude
-	return magnitude == magnitude and magnitude < 1e6
-end
+-- Lives in Shared/Rules.luau so the automated tests can check it.
+Combat.isPosition = Rules.isPosition
 
 function Combat.makeTool(name: string, tip: string): Tool
 	local tool = Instance.new("Tool")
