@@ -147,6 +147,12 @@ for file, boss in Bosses do
 			local where = `{file}.Abilities[{i}]`
 			expect.type(ability.Name, "string", `{where}.Name`)
 			where = `{file} ability "{ability.Name}"`
+			-- The cooldown is stored as the attribute "CD_<Name>", and attribute
+			-- names may only use letters, digits and underscores (no spaces).
+			expect.truthy(
+				string.match(ability.Name, "^[%w_]+$") and #ability.Name <= 97,
+				`{where}.Name only uses letters, digits and _ (it becomes the attribute "CD_{ability.Name}")`
+			)
 			expect.falsy(names[ability.Name], `{where}: Name used twice`)
 			names[ability.Name] = true
 			expect.type(ability.Key, "string", `{where}.Key`)
