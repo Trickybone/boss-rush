@@ -8,7 +8,7 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
 
 ## Now: test what's built
 
-- [ ] **Playtest the uncommitted game-feel update** (You)
+- [x] **Playtest the uncommitted game-feel update** (You) (merged)
   Lobby, shop stand, leaderboard, countdown, spawn protection, hit markers,
   damage numbers, kill feed, boss-low alert. Then commit and push it.
 - [ ] **Playtest boss abilities and the weapon shop** (You)
@@ -17,24 +17,24 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
 
 ## Next
 
-- [ ] **Fill in sound and music IDs** (Studio) [ready for review: sounds-music]
+- [x] **Fill in sound and music IDs** (Studio) (done, merged into main)
   Use `search_asset` to find free, public audio for every empty `Id` in
   `src/shared/Sounds.luau` (weapons, boss abilities, hits, countdown, lobby and
   fight music, win/lose stings). Done when every entry has a working Id and a
   playtest shows no "failed to load sound" warnings.
-- [ ] **Third boss: a summoner** (Code) [ready for review: summoner-boss]
+- [x] **Third boss: a summoner** (Code) (done, merged into main)
   New file in `src/shared/Bosses/`. Needs a new ability Kind `Summon` in
   `src/server/BossAbilities.luau` that spawns a few weak NPC minions chasing
   the nearest fighter (minions die when the round ends). Done when it shows up
   in random boss selection and builds cleanly.
-- [ ] **Second arena and a map vote** (Code + Studio) [ready for review: map-vote] (code part; Studio still to build the arenas)
+- [x] **Second arena and a map vote** (Code + Studio) (done, merged into main)
   Code: arenas as Models in a `Workspace.Arenas` folder, each with its own
   `Spawns`; during intermission players vote; the round uses the winner.
   Studio: build the second arena.
 - [ ] **Mobile check** (Studio, then You)
   Use Studio's device emulator (phone) and check that the shop, ability
   buttons, shooting and HUD all fit and work by touch. Fix overlaps.
-- [ ] **Custom lobby** (Studio)
+- [x] **Custom lobby** (Studio) (done: the owner's lobby is furnished at runtime)
   The owner's `Lobby` model is kept and furnished at runtime by
   `src/server/Lobby.luau` (shop, leaderboard, lights, decorations). Optional:
   build those permanently in Studio with the names `Spawn`, `Leaderboard` and
@@ -42,10 +42,10 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
 
 ## Before publishing
 
-- [ ] **Automated tests** (Code) [ready for review: automated-tests]
+- [x] **Automated tests** (Code) (done, merged into main)
   Set up a Luau test framework so agents can check pure logic (points maths,
   shop rules, data sanitising) without a playtest.
-- [ ] **Automatic checks on GitHub** (Code) [ready for review: github-ci]
+- [x] **Automatic checks on GitHub** (Code) (done, merged into main)
   GitHub Actions runs the build check and `lune run tests` on every push and
   pull request; Rojo pinned in `rokit.toml` next to Lune.
 - [ ] **Badges** (Code + You)
