@@ -31,6 +31,14 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
   Code: arenas as Models in a `Workspace.Arenas` folder, each with its own
   `Spawns`; during intermission players vote; the round uses the winner.
   Studio: build the second arena.
+- [ ] **How to play screen** (Code) [ready for review: howto-settings]
+  `src/client/HowToPlay.luau`: short pages (goal, fighter, boss, between
+  rounds), opens once on join, "?" button on the left reopens it.
+- [ ] **Volume settings** (Code) [ready for review: howto-settings]
+  `src/client/Settings.luau`: gear button, Music and Sound effects 0-100%
+  (client SoundGroups made in `SoundPlayer.luau`; world sounds the server
+  plays are put in the effects group on each player's computer). Per visit
+  only, not saved.
 - [ ] **Mobile check** (Studio, then You)
   Use Studio's device emulator (phone) and check that the shop, ability
   buttons, shooting and HUD all fit and work by touch. Fix overlaps.
