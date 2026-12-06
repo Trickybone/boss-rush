@@ -11,6 +11,8 @@ local UserInputService = game:GetService("UserInputService")
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Responsive = require(script.Parent.Responsive)
+local Theme = require(script.Parent.UI.Theme)
+local Components = require(script.Parent.UI.Components)
 
 local player = Players.LocalPlayer
 
@@ -192,6 +194,18 @@ local function buildPanel(gui: ScreenGui)
 		end
 	end
 
+	-- Switch between the two UI looks (Navy / Bright). Only for this visit;
+	-- it isn't saved. It is a client-only change, so no server check needed.
+	local lookButton = Components.button(list, `Look: {Theme.current()}`, {
+		size = UDim2.new(1, -8, 0, Responsive.tapSize(32)),
+		style = "body",
+	})
+	lookButton.LayoutOrder = 0
+	lookButton.Activated:Connect(function()
+		Theme.set(if Theme.current() == "Navy" then "Bright" else "Navy")
+		lookButton.Text = `Look: {Theme.current()}`
+	end)
+
 	local busy = false
 	for index, entry in entries do
 		if entry.command == "" then
@@ -306,7 +320,7 @@ function DevPanel.start()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "DevPanel"
 	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 10
+	gui.DisplayOrder = Theme.Layer.Dev
 	gui.Parent = player:WaitForChild("PlayerGui")
 
 	buildIndicator(gui)

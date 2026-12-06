@@ -2,16 +2,13 @@
 -- by itself once when the player joins (this script runs once per visit, so
 -- a local flag is enough), and the "?" button on the left reopens it.
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Responsive = require(script.Parent.Responsive)
-
-local player = Players.LocalPlayer
+local Theme = require(script.Parent.UI.Theme)
+local Components = require(script.Parent.UI.Components)
 
 local HowToPlay = {}
-
-local ACCENT = Color3.fromRGB(255, 200, 60)
 
 -- Shared look for the small round buttons on the left (also used by
 -- Settings.luau, so the two buttons match).
@@ -30,23 +27,17 @@ function HowToPlay.sideButton(gui: ScreenGui, text: string, offsetY: number, tou
 		end
 	end)
 	button.Size = UDim2.new(0, 46, 0, 46) -- big enough to tap on a phone
-	button.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+	button.AutoButtonColor = false
 	button.BackgroundTransparency = 0.1
-	button.Font = Enum.Font.GothamBlack
-	button.TextColor3 = Color3.new(1, 1, 1)
-	button.TextSize = 22
+	button.Font = Theme.Font.Heading
+	button.TextSize = Theme.TextSize.Heading
 	button.Text = text
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(1, 0) -- round
-	c.Parent = button
+	Theme.register(button, "BackgroundColor3", "Panel")
+	Theme.register(button, "TextColor3", "Gold")
+	Components.corner(button, Theme.Radius.Pill) -- round
+	Components.stroke(button)
 	button.Parent = gui
 	return button
-end
-
-local function corner(parent: Instance, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = parent
 end
 
 -- "The Brute, The Warlock and The Summoner", read from the boss files so
@@ -105,110 +96,53 @@ local function pages(): { { title: string, body: string } }
 end
 
 function HowToPlay.start()
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "HowToPlay"
-	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 5 -- above the HUD, below the DEV panel
-	gui.Parent = player:WaitForChild("PlayerGui")
+	local gui = Components.screenGui("HowToPlay", "Menu")
 
 	local openButton = HowToPlay.sideButton(gui, "?", -64, 1)
 
-	local panel = Instance.new("Frame")
-	panel.AnchorPoint = Vector2.new(0.5, 0.5)
-	panel.Position = UDim2.new(0.5, 0, 0.5, 0)
-	-- 90% of the screen, so it fits a small phone; capped by sizeLimit, so
+	-- 90% of the screen, so it fits a small phone; capped by maxSize, so
 	-- computers see the same size as before.
-	panel.Size = UDim2.new(0.9, 0, 0.9, 0)
-	panel.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
-	panel.Active = true -- taps on the panel don't fire your weapon
-	panel.Visible = false
-	corner(panel, 12)
-	panel.Parent = gui
-
-	local sizeLimit = Instance.new("UISizeConstraint")
-	sizeLimit.MaxSize = Vector2.new(520, 340)
-	sizeLimit.Parent = panel
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = ACCENT
-	stroke.Thickness = 2
-	stroke.Parent = panel
-
-	local title = Instance.new("TextLabel")
-	title.Position = UDim2.new(0, 20, 0, 12)
-	title.Size = UDim2.new(1, -90, 0, 34)
-	title.BackgroundTransparency = 1
-	title.Font = Enum.Font.GothamBlack
-	title.TextSize = 24
-	title.TextColor3 = ACCENT
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.Parent = panel
-
-	local closeButton = Instance.new("TextButton")
-	closeButton.Position = UDim2.new(1, -56, 0, 10)
-	closeButton.Size = UDim2.new(0, 44, 0, 44)
-	closeButton.BackgroundColor3 = Color3.fromRGB(150, 40, 40)
-	closeButton.Font = Enum.Font.GothamBold
-	closeButton.TextColor3 = Color3.new(1, 1, 1)
-	closeButton.TextSize = 20
-	closeButton.Text = "X"
-	corner(closeButton, 8)
-	closeButton.Parent = panel
+	local panel = Components.panel(gui, {
+		name = "HowToPlayPanel",
+		title = "",
+		size = UDim2.new(0.9, 0, 0.9, 0),
+		maxSize = Vector2.new(520, 340),
+		footer = true,
+	})
+	local title = panel.title
 
 	-- The page text scrolls when it doesn't fit (small phone screens), so
 	-- it never has to shrink to an unreadable size.
-	local bodyScroll = Instance.new("ScrollingFrame")
-	bodyScroll.Position = UDim2.new(0, 20, 0, 58)
-	bodyScroll.Size = UDim2.new(1, -40, 1, -130)
-	bodyScroll.BackgroundTransparency = 1
-	bodyScroll.BorderSizePixel = 0
-	bodyScroll.ScrollBarThickness = 6
-	bodyScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	bodyScroll.CanvasSize = UDim2.new()
-	bodyScroll.Parent = panel
+	local bodyScroll = Components.scrollList(panel.content)
 
-	local body = Instance.new("TextLabel")
-	body.Size = UDim2.new(1, -12, 0, 0) -- room for the scroll bar
-	body.AutomaticSize = Enum.AutomaticSize.Y
-	body.BackgroundTransparency = 1
-	body.Font = Enum.Font.Gotham
-	body.TextColor3 = Color3.new(1, 1, 1)
-	body.TextWrapped = true
-	body.TextXAlignment = Enum.TextXAlignment.Left
+	local body = Components.label(bodyScroll, "", "label")
 	body.TextYAlignment = Enum.TextYAlignment.Top
-	body.Parent = bodyScroll
 
 	Responsive.onResize(function(screen)
-		body.TextSize = if screen.Y < Responsive.SMALL_HEIGHT then 15 else 18
+		body.TextSize = if screen.Y < Responsive.SMALL_HEIGHT then Theme.TextSize.Body else Theme.TextSize.Label
 	end)
 
-	local function navButton(text: string, anchorX: number, positionX: UDim): TextButton
-		local button = Instance.new("TextButton")
-		button.AnchorPoint = Vector2.new(anchorX, 1)
-		button.Position = UDim2.new(positionX.Scale, positionX.Offset, 1, -14)
-		button.Size = UDim2.new(0, 120, 0, 46)
-		button.BackgroundColor3 = Color3.fromRGB(60, 80, 140)
-		button.Font = Enum.Font.GothamBold
-		button.TextColor3 = Color3.new(1, 1, 1)
-		button.TextSize = 18
-		button.Text = text
-		corner(button, 8)
-		button.Parent = panel
+	-- Back on the left, Next on the right, the page number between them.
+	local footer = panel.footer :: Frame
+	local function navButton(text: string, kind: string, anchorX: number): TextButton
+		local button = Components.button(footer, text, {
+			kind = kind,
+			size = UDim2.new(0, 120, 1, 0),
+		})
+		button.AnchorPoint = Vector2.new(anchorX, 0)
+		button.Position = UDim2.new(anchorX, 0, 0, 0)
 		return button
 	end
 
-	local backButton = navButton("Back", 0, UDim.new(0, 20))
-	local nextButton = navButton("Next", 1, UDim.new(1, -20))
+	local backButton = navButton("Back", "secondary", 0)
+	local nextButton = navButton("Next", "primary", 1)
 
-	local pageLabel = Instance.new("TextLabel")
-	pageLabel.AnchorPoint = Vector2.new(0.5, 1)
-	pageLabel.Position = UDim2.new(0.5, 0, 1, -24)
-	pageLabel.Size = UDim2.new(0, 80, 0, 26)
-	pageLabel.BackgroundTransparency = 1
-	pageLabel.Font = Enum.Font.GothamBold
-	pageLabel.TextSize = 16
-	pageLabel.TextColor3 = Color3.fromRGB(170, 170, 180)
-	pageLabel.Parent = panel
+	local pageLabel = Components.label(footer, "", "label", "Muted")
+	pageLabel.AutomaticSize = Enum.AutomaticSize.None
+	pageLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+	pageLabel.Position = UDim2.new(0.5, 0, 0.5, 0)
+	pageLabel.Size = UDim2.new(0, 80, 1, 0)
+	pageLabel.TextXAlignment = Enum.TextXAlignment.Center
 
 	local content = pages()
 	local index = 1
@@ -225,11 +159,11 @@ function HowToPlay.start()
 
 	local function open()
 		show(1)
-		panel.Visible = true
+		panel.frame.Visible = true
 	end
 
 	local function close()
-		panel.Visible = false
+		panel.frame.Visible = false
 	end
 
 	backButton.Activated:Connect(function()
@@ -242,9 +176,9 @@ function HowToPlay.start()
 			show(index + 1)
 		end
 	end)
-	closeButton.Activated:Connect(close)
+	-- (the panel's X button already hides it)
 	openButton.Activated:Connect(function()
-		if panel.Visible then
+		if panel.frame.Visible then
 			close()
 		else
 			open()

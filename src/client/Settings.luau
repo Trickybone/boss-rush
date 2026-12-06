@@ -10,13 +10,13 @@
 -- need a new remote and DataStore code on the server, which isn't worth it
 -- for two numbers yet.
 
-local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
 local SoundPlayer = require(script.Parent.SoundPlayer)
 local HowToPlay = require(script.Parent.HowToPlay)
-
-local player = Players.LocalPlayer
+local Responsive = require(script.Parent.Responsive)
+local Theme = require(script.Parent.UI.Theme)
+local Components = require(script.Parent.UI.Components)
 
 local Settings = {}
 
@@ -28,82 +28,45 @@ type Slider = {
 	percent: number,
 }
 
-local function corner(parent: Instance, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = parent
-end
-
-local function stepButton(parent: Instance, text: string, anchorX: number, positionX: UDim): TextButton
-	local button = Instance.new("TextButton")
-	button.AnchorPoint = Vector2.new(anchorX, 0)
-	button.Position = UDim2.new(positionX.Scale, positionX.Offset, 0, 26)
-	button.Size = UDim2.new(0, 46, 0, 40) -- big enough to tap on a phone
-	button.BackgroundColor3 = Color3.fromRGB(60, 80, 140)
-	button.Font = Enum.Font.GothamBlack
-	button.TextColor3 = Color3.new(1, 1, 1)
-	button.TextSize = 22
-	button.Text = text
-	corner(button, 8)
-	button.Parent = parent
-	return button
-end
-
 -- One row: the name, then [-] [bar with the %] [+]. Tapping or dragging
 -- along the bar also sets the value.
-local function buildRow(panel: Frame, slider: Slider, order: number)
+local function buildRow(content: Frame, slider: Slider, order: number)
 	local row = Instance.new("Frame")
 	row.LayoutOrder = order
-	row.Size = UDim2.new(1, 0, 0, 68)
+	row.Size = UDim2.new(1, 0, 0, 0)
+	row.AutomaticSize = Enum.AutomaticSize.Y
 	row.BackgroundTransparency = 1
-	row.Parent = panel
+	row.Parent = content
+	Components.list(row, Theme.Spacing.xs)
 
-	local name = Instance.new("TextLabel")
-	name.Size = UDim2.new(1, 0, 0, 22)
-	name.BackgroundTransparency = 1
-	name.Font = Enum.Font.GothamBold
-	name.TextSize = 16
-	name.TextColor3 = Color3.new(1, 1, 1)
-	name.TextXAlignment = Enum.TextXAlignment.Left
-	name.Text = slider.label
-	name.Parent = row
+	Components.label(row, slider.label, "label")
 
-	local minus = stepButton(row, "-", 0, UDim.new(0, 0))
-	local plus = stepButton(row, "+", 1, UDim.new(1, 0))
+	-- The control line: the buttons sit at the edges, the bar fills between.
+	local controls = Instance.new("Frame")
+	controls.LayoutOrder = 2
+	controls.Size = UDim2.new(1, 0, 0, Responsive.TAP) -- big enough to tap on a phone
+	controls.BackgroundTransparency = 1
+	controls.Parent = row
 
-	local bar = Instance.new("TextButton") -- a button so taps on it register
-	bar.AutoButtonColor = false
-	bar.Text = ""
-	bar.Position = UDim2.new(0, 54, 0, 26)
-	bar.Size = UDim2.new(1, -108, 0, 40)
-	bar.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
-	corner(bar, 8)
-	bar.Parent = row
+	local buttonSize = UDim2.new(0, 46, 1, 0)
+	local minus = Components.button(controls, "-", { size = buttonSize, style = "heading" })
+	local plus = Components.button(controls, "+", { size = buttonSize, style = "heading" })
+	plus.AnchorPoint = Vector2.new(1, 0)
+	plus.Position = UDim2.new(1, 0, 0, 0)
 
-	local fill = Instance.new("Frame")
-	fill.BackgroundColor3 = Color3.fromRGB(255, 200, 60)
-	fill.BorderSizePixel = 0
-	corner(fill, 8)
-	fill.Parent = bar
-
-	local value = Instance.new("TextLabel")
-	value.Size = UDim2.new(1, 0, 1, 0)
-	value.BackgroundTransparency = 1
-	value.Font = Enum.Font.GothamBold
-	value.TextSize = 18
-	value.TextColor3 = Color3.new(1, 1, 1)
-	value.TextStrokeTransparency = 0.5
-	value.ZIndex = 2
-	value.Parent = bar
+	-- The bar is a progress bar with the % written on it.
+	local barView = Components.progressBar(controls, Responsive.TAP)
+	local bar = barView.frame
+	bar.Position = UDim2.new(0, 54, 0, 0)
+	bar.Size = UDim2.new(1, -108, 1, 0)
+	bar.Active = true -- so taps on it register
 
 	local function set(percent: number)
 		-- Round to the nearest step and keep it between 0 and 100.
 		percent = math.clamp(math.floor(percent / STEP + 0.5) * STEP, 0, 100)
 		slider.percent = percent
 		slider.group.Volume = percent / 100
-		fill.Size = UDim2.new(percent / 100, 0, 1, 0)
-		fill.Visible = percent > 0
-		value.Text = if percent == 0 then "Off" else `{percent}%`
+		barView.set(percent / 100, if percent == 0 then "Off" else `{percent}%`, true)
 	end
 
 	minus.Activated:Connect(function()
@@ -154,71 +117,24 @@ local function buildRow(panel: Frame, slider: Slider, order: number)
 end
 
 function Settings.start()
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "Settings"
-	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 6 -- in front of the How to play screen if both are open
-	gui.Parent = player:WaitForChild("PlayerGui")
+	-- One above the How to play screen (same layer) so Settings is in front
+	-- if both are open.
+	local gui = Components.screenGui("Settings", "Menu", 1)
 
 	-- Gear symbol; sits above the "?" button.
 	local openButton = HowToPlay.sideButton(gui, "⚙", -126, 0)
 
-	local panel = Instance.new("Frame")
-	panel.AnchorPoint = Vector2.new(0.5, 0.5)
-	panel.Position = UDim2.new(0.5, 0, 0.5, 0)
-	panel.Size = UDim2.new(0, 320, 0, 226) -- fits even a small phone (667×375)
-	panel.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
-	panel.Active = true -- taps on the panel don't fire your weapon
-	panel.Visible = false
-	corner(panel, 12)
-	panel.Parent = gui
+	local panel = Components.panel(gui, {
+		name = "SettingsPanel",
+		title = "Settings",
+		size = UDim2.new(0, 320, 0, 250), -- fits even a small phone (667×375)
+	})
 
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(255, 200, 60)
-	stroke.Thickness = 2
-	stroke.Parent = panel
-
-	local title = Instance.new("TextLabel")
-	title.Position = UDim2.new(0, 18, 0, 12)
-	title.Size = UDim2.new(1, -80, 0, 34)
-	title.BackgroundTransparency = 1
-	title.Font = Enum.Font.GothamBlack
-	title.TextSize = 22
-	title.TextColor3 = Color3.new(1, 1, 1)
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.Text = "Settings"
-	title.Parent = panel
-
-	local closeButton = Instance.new("TextButton")
-	closeButton.Position = UDim2.new(1, -54, 0, 10)
-	closeButton.Size = UDim2.new(0, 44, 0, 44)
-	closeButton.BackgroundColor3 = Color3.fromRGB(150, 40, 40)
-	closeButton.Font = Enum.Font.GothamBold
-	closeButton.TextColor3 = Color3.new(1, 1, 1)
-	closeButton.TextSize = 20
-	closeButton.Text = "X"
-	corner(closeButton, 8)
-	closeButton.Parent = panel
-
-	local rows = Instance.new("Frame")
-	rows.Position = UDim2.new(0, 18, 0, 60)
-	rows.Size = UDim2.new(1, -36, 1, -70)
-	rows.BackgroundTransparency = 1
-	rows.Parent = panel
-
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 8)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = rows
-
-	buildRow(rows, { label = "Music", group = SoundPlayer.musicGroup, percent = 100 }, 1)
-	buildRow(rows, { label = "Sound effects", group = SoundPlayer.effectsGroup, percent = 100 }, 2)
+	buildRow(panel.content, { label = "Music", group = SoundPlayer.musicGroup, percent = 100 }, 1)
+	buildRow(panel.content, { label = "Sound effects", group = SoundPlayer.effectsGroup, percent = 100 }, 2)
 
 	openButton.Activated:Connect(function()
-		panel.Visible = not panel.Visible
-	end)
-	closeButton.Activated:Connect(function()
-		panel.Visible = false
+		panel.frame.Visible = not panel.frame.Visible
 	end)
 end
 
