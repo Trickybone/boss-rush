@@ -218,6 +218,56 @@ function Rules.throttle(lastTimes: { [any]: number }, key: any, now: number, coo
 	return true
 end
 
+-- Sprint --------------------------------------------------------------------
+-- Maths for Sprint.luau (server and client). Stamina is counted in seconds
+-- of sprinting: 0 .. Config.Movement.SprintMax.
+
+-- Stamina after `dt` seconds: drains 1 per second while sprinting, else
+-- recharges SprintRecharge per second. Always stays between 0 and the max.
+function Rules.sprintStamina(stamina: number, dt: number, sprinting: boolean): number
+	local move = Config.Movement
+	local change = if sprinting then -dt else dt * move.SprintRecharge
+	return math.clamp(stamina + change, 0, move.SprintMax)
+end
+
+-- May a sprint start (or go on)? `exhausted` is true after stamina ran out
+-- and means a short rest (SprintRestart seconds of stamina) is needed first.
+function Rules.sprintAllowed(stamina: number, exhausted: boolean, now: number, fireLockUntil: number): boolean
+	if now < fireLockUntil then
+		return false
+	end
+	local needed = if exhausted then Config.Movement.SprintRestart else 0
+	return stamina > needed
+end
+
+-- The speed the server sets while sprinting or not. A speed of 0 (frozen,
+-- downed) stays 0.
+function Rules.sprintSpeed(speed: number, sprinting: boolean): number
+	if speed <= 0 then
+		return 0
+	end
+	return if sprinting then speed * Config.Movement.SprintMultiplier else speed
+end
+
+-- Client feel: moves `current` speed toward `target` over `dt` seconds.
+-- A target of 0 (freeze, downed) or a current speed of 0 (just unfrozen)
+-- applies at once. Otherwise a full sprint step (speed * (mult - 1) / mult)
+-- takes SprintAccel seconds up and SprintDecel seconds down.
+function Rules.easeSpeed(current: number, target: number, dt: number): number
+	if target <= 0 then
+		return 0
+	end
+	if current <= 0 then
+		return target
+	end
+	local move = Config.Movement
+	local step = math.max(current, target) * (move.SprintMultiplier - 1) / move.SprintMultiplier
+	if target > current then
+		return math.min(target, current + step / move.SprintAccel * dt)
+	end
+	return math.max(target, current - step / move.SprintDecel * dt)
+end
+
 -- Movement checks ----------------------------------------------------------
 -- Characters move on each player's device, so the server checks the
 -- positions it sees. These are kept generous: a false alarm hurts an

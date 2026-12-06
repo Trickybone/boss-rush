@@ -56,6 +56,9 @@
         "UseGadget": {
           "$className": "RemoteEvent"
         },
+        "SetSprint": {
+          "$className": "RemoteEvent"
+        },
         "EquipGadget": {
           "$className": "RemoteEvent"
         },

@@ -147,6 +147,21 @@ local Config = {
 		BoundsHeight = 80,
 		OutOfBoundsTime = 3,
 	},
+
+	-- Sprint for fighters (Sprint.luau on the server and the client).
+	-- Fighters walk at 20, so sprint is 24: still slower than the Brute
+	-- (26), so the boss can catch a sprinter.
+	Movement = {
+		SprintMultiplier = 1.2, -- speed while sprinting, times walk speed
+		SprintAccel = 0.25, -- seconds to reach full sprint speed (feel only)
+		SprintDecel = 0.15, -- seconds to slow back down (feel only)
+		SprintMax = 4, -- seconds of sprinting from a full stamina bar
+		SprintRecharge = 1.5, -- stamina seconds regained per second
+		SprintRestart = 0.5, -- stamina seconds needed to sprint again after running out
+		SprintFireLock = 0.4, -- firing a weapon stops sprint for this long
+		AutoSprintAbove = 0.9, -- phones: thumbstick pushed this far...
+		AutoSprintTime = 0.3, -- ...for this long starts sprinting
+	},
 }
 
 return Config

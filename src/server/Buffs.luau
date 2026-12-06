@@ -21,6 +21,9 @@ export type Buff = { Damage: number?, Speed: number? }
 
 local active: { [Player]: { [string]: Buff } } = {}
 
+-- Who is sprinting right now (set by Sprint.luau, which then calls refresh).
+Buffs.sprinting = {} :: { [Player]: boolean }
+
 -- The humanoid's walk speed without buffs. Saved the first time it's
 -- needed, so later changes are always measured from the real base.
 function Buffs.baseSpeed(humanoid: Humanoid): number
@@ -50,7 +53,8 @@ function Buffs.refresh(player: Player)
 	if player:GetAttribute("Downed") then
 		humanoid.WalkSpeed = 0
 	else
-		humanoid.WalkSpeed = base * speed
+		-- Sprint (Sprint.luau) multiplies on top of the buffs.
+		humanoid.WalkSpeed = Rules.sprintSpeed(base * speed, Buffs.sprinting[player] == true)
 		-- Slowing down: the movement check's next look still covers some
 		-- time at the old, faster speed, so excuse that one check. (Speeding
 		-- up needs nothing: the check uses the current WalkSpeed. Downed

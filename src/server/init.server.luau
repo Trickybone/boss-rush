@@ -10,6 +10,7 @@ require(script.Gadgets).start()
 require(script.MovementCheck).start()
 require(script.Skills).start()
 require(script.Buffs).start()
+require(script.Sprint).start() -- after Buffs (sprint speed goes through it)
 require(script.Revive).start() -- after Gadgets, so Fake Death gets a lethal hit first
 require(script.RoundStats).start()
 require(script.Callouts).start()

@@ -29,6 +29,10 @@ Combat.bossBusyUntil = 0
 -- hit and set the health itself, so the damage is skipped.
 Combat.lethalHitHandlers = {} :: { (victim: Player, humanoid: Humanoid, amount: number) -> boolean }
 
+-- Functions called each time a player's shot is accepted (Sprint uses it
+-- to stop sprinting for a moment).
+Combat.firedHandlers = {} :: { (player: Player) -> () }
+
 -- What each player did this round, for points. Reset by the round manager.
 export type Stats = { Damage: number, Healing: number, Kills: number }
 Combat.stats = {} :: { [Player]: Stats }
@@ -511,6 +515,9 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 		return
 	end
 	times[weaponName] = now
+	for _, handler in Combat.firedHandlers do
+		handler(player)
+	end
 	-- Skills level up from use (capped per round in PlayerData).
 	PlayerData.addSkillUses(player, if def.Kind == "Melee" then "Melee" else "FireRate", 1)
 	if def.Kind ~= "Melee" then

@@ -20,8 +20,8 @@ time, and ask for a screenshot when unsure where something is in Studio's UI
 
 | Folder | Goes to | Contents |
 |---|---|---|
-| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `Gadgets` (Utility slot gadgets), `PlayerData` (DataStore, weapon and cosmetics shop, progression: EXP, skills, weapon bonuses, mastery, daily reward), `Skills` (Move Speed and Health Regen skills), `CosmeticEffects` (shows equipped cosmetics), `Lobby`, `MovementCheck` (light anti-cheat: teleports, leaving the arena), `DevMode` (dev tools, server-checked). Round features: `RoundStats` (damage meter, end-of-round stats, MVP, points), `Buffs` (damage/speed boosts), `LastHuman`, `Revive` (downed players), `Callouts`, `Hazards` (arena hazards), `SupplyDrops` |
-| `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `GadgetInput` (gadget button, G key, blind flash), `GadgetShop` (shop's Utility rows), `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `Profile` (level, skills, mastery, titles; progress notes), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel`, `DamageMeter`, `RoundStatsScreen`, `CalloutWheel` (hold Q), `ReviveUI`, `Enrage` (screen shake) |
+| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `Gadgets` (Utility slot gadgets), `PlayerData` (DataStore, weapon and cosmetics shop, progression: EXP, skills, weapon bonuses, mastery, daily reward), `Skills` (Move Speed and Health Regen skills), `CosmeticEffects` (shows equipped cosmetics), `Lobby`, `MovementCheck` (light anti-cheat: teleports, leaving the arena), `Sprint` (fighter sprint: stamina, server-checked), `DevMode` (dev tools, server-checked). Round features: `RoundStats` (damage meter, end-of-round stats, MVP, points), `Buffs` (damage/speed boosts), `LastHuman`, `Revive` (downed players), `Callouts`, `Hazards` (arena hazards), `SupplyDrops` |
+| `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `GadgetInput` (gadget button, G key, blind flash), `GadgetShop` (shop's Utility rows), `BossControls`, `Spectate`, `Movement`, `Sprint` (Shift/L3/phone button, eases speed, stamina bar), `Loadout` (shop), `Profile` (level, skills, mastery, titles; progress notes), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel`, `DamageMeter`, `RoundStatsScreen`, `CalloutWheel` (hold Q), `ReviveUI`, `Enrage` (screen shake) |
 | `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Gadgets`, `Rarities`, `Cosmetics`, `Sounds`, `Bosses/*`, `Progression` (levels, skills, bonus stats, daily rewards: data), `Rules` + `ProgressionRules` (pure maths), `Callouts`, `Hazards`, `SupplyDrops` (round-feature data) |
 | `src/character` | StarterCharacterScripts | disables health regen |
 
@@ -53,8 +53,8 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
    `TotalExp`, `Title`, `DailyStreak`, `Skill_<id>` (uses), `WeaponBonuses`
    and `BossMastery` (JSON strings); for round features `Downed`,
    `BleedOutAt`, `LastHuman`, `DamageBoost`, `SpeedBoost`, `PowerUp`,
-   `PowerUpEndsAt`, `BossQueuePoints`). `Downed` is also set on a downed
-   fighter's character, and Buffs saves `BaseWalkSpeed` on humanoids.
+   `PowerUpEndsAt`, `BossQueuePoints`, `SprintStamina` 0..1). `Downed` is also set on a downed
+   fighter's character, and Buffs saves `BaseWalkSpeed` on humanoids. Sprint sets `Sprinting` (bool) on a fighter's character and `TargetSpeed` (the server's WalkSpeed, which the client eases toward) on every humanoid; the client asks with the `SetSprint` remote, and sprint speed goes through `Buffs.refresh` (the one WalkSpeed writer), tuned in `Config.Movement`.
    `BossLow` also means the boss is enraged (faster).
    Other modules that need to catch a hit that would kill a player add a
    function to `Combat.lethalHitHandlers` (Fake Death and Revive use it; Gadgets must start before Revive).
@@ -110,6 +110,7 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
   - `tests/progression.spec.luau` tests `src/shared/ProgressionRules.luau`:
     EXP curve, skill levels, weapon bonus rolls, mastery titles, daily
     streak, saved-progress sanitising, plus the `Progression.luau` data.
+  - `tests/sprint.spec.luau` tests the sprint rules (stamina, speed, easing, anti-cheat fit).
   - `tests/data.spec.luau` checks every weapon, rarity, boss and sound data
     file has the fields the scripts need (a new boss is checked automatically;
     ability Kinds are read from `BossAbilities.luau`).
