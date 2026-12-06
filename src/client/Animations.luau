@@ -170,12 +170,13 @@ local function setupCharacter(character: Model, myGeneration: number)
 		end
 		return
 	end
-	-- Remember each joint's normal offset. If anything else changes C0
-	-- (e.g. body scaling), we notice that it differs from what we last wrote
-	-- and take the new value as the base.
-	local rootBase = if rootMotor then rootMotor.C0 else CFrame.identity
+	-- We write the joints' Transform (not C0: Roblox treats C0 as read-only
+	-- on these joints). The Animator rewrites Transform whenever an animation
+	-- moves the joint; if the value differs from what we last wrote, that is
+	-- the animation's new pose, and we build our offset on top of it.
+	local rootBase = CFrame.identity
 	local rootWritten = rootBase
-	local waistBase = if waistMotor then waistMotor.C0 else CFrame.identity
+	local waistBase = CFrame.identity
 	local waistWritten = waistBase
 
 	-- Count equipped tools without searching the character every frame.
@@ -401,11 +402,11 @@ local function setupCharacter(character: Model, myGeneration: number)
 			roll = Rules.smooth(roll, rollTarget, Data.LeanRate, dt)
 
 			-- Take a changed base if something else moved the joints.
-			if rootMotor.C0 ~= rootWritten then
-				rootBase = rootMotor.C0
+			if rootMotor.Transform ~= rootWritten then
+				rootBase = rootMotor.Transform
 			end
-			if waistMotor.C0 ~= waistWritten then
-				waistBase = waistMotor.C0
+			if waistMotor.Transform ~= waistWritten then
+				waistBase = waistMotor.Transform
 			end
 
 			local bow = -math.rad(Data.Landing.Bow) * landX
@@ -413,8 +414,8 @@ local function setupCharacter(character: Model, myGeneration: number)
 			-- The torso turns back by the same amount the legs turned, so the
 			-- upper body keeps facing the camera.
 			waistWritten = waistBase * CFrame.Angles(0, -legYaw, 0) * CFrame.Angles(pitch + bow, 0, roll)
-			rootMotor.C0 = rootWritten
-			waistMotor.C0 = waistWritten
+			rootMotor.Transform = rootWritten
+			waistMotor.Transform = waistWritten
 		end
 	end
 
@@ -433,11 +434,11 @@ local function setupCharacter(character: Model, myGeneration: number)
 			slot.track:Stop(0.1)
 		end
 		-- Put the joints back the way they were.
-		if rootMotor and rootMotor.Parent and rootMotor.C0 == rootWritten then
-			rootMotor.C0 = rootBase
+		if rootMotor and rootMotor.Parent and rootMotor.Transform == rootWritten then
+			rootMotor.Transform = rootBase
 		end
-		if waistMotor and waistMotor.Parent and waistMotor.C0 == waistWritten then
-			waistMotor.C0 = waistBase
+		if waistMotor and waistMotor.Parent and waistMotor.Transform == waistWritten then
+			waistMotor.Transform = waistBase
 		end
 		for _, animation in madeAnimations do
 			animation:Destroy()
