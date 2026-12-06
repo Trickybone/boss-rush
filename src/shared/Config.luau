@@ -112,7 +112,10 @@ local Config = {
 		-- Roblox user IDs allowed to use dev mode in the real game. Find
 		-- yours on your Roblox profile: the number in the page address,
 		-- roblox.com/users/<this number>/profile
-		UserIds = {},
+		-- Only the owner (42028946) is a dev in the published game; everyone
+		-- else is refused by DevMode.isDev, and AllowInStudio only counts
+		-- inside Studio, so live servers never open dev mode to others.
+		UserIds = { 42028946 },
 		ShortIntermission = 3, -- seconds, when "Short timers" is on
 		ShortEndScreen = 3,
 		DummyHealth = 200,
