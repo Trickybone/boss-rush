@@ -127,16 +127,17 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	if killed and not isMinion then
 		stats.Kills += 1
 		Remotes.KillFeed:FireAllClients(attacker.DisplayName, victimName, attacker == Combat.bossPlayer)
+		-- The attacker's kill effect (looks only), where the victim fell.
+		local victimRoot = model and model:FindFirstChild("HumanoidRootPart")
+		if victimRoot and victimRoot:IsA("BasePart") then
+			CosmeticEffects.killEffect(attacker, victimRoot.Position)
+		end
 	end
 
 	-- Hit marker and damage number for the attacker.
 	local root = humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
 		Remotes.HitConfirm:FireClient(attacker, root.Position + Vector3.new(0, 3, 0), math.ceil(dealt), killed, false)
-		if killed and not isMinion then
-			-- Looks only. Not for minions: the Summoner makes lots of them.
-			CosmeticEffects.killEffect(attacker, root.Position)
-		end
 	end
 	return true
 end
@@ -249,11 +250,11 @@ local function fireHitscan(player: Player, character: Model, def, target: Vector
 		return
 	end
 	local aim = offset.Unit
+	local skin = shotSkin(player, def)
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character }
-	local skin = shotSkin(player, def)
 
 	for _ = 1, def.Pellets or 1 do
 		local direction = spreadDirection(aim, def.Spread or 0) * def.Range
