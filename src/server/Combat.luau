@@ -21,9 +21,21 @@ Combat.bossDef = nil :: any
 -- Set by BossAbilities: the boss can't attack until this os.clock() time.
 Combat.bossBusyUntil = 0
 
+-- Handlers called when a hit would kill a player, before it lands
+-- (Gadgets' Fake Death, Revive). One that returns true has dealt with the
+-- hit and set the health itself, so the damage is skipped.
+Combat.lethalHitHandlers = {} :: { (victim: Player, humanoid: Humanoid, amount: number) -> boolean }
+
 -- What each player did this round, for points. Reset by the round manager.
 export type Stats = { Damage: number, Healing: number, Kills: number }
 Combat.stats = {} :: { [Player]: Stats }
+
+-- Damage multipliers (Last Human, supply drop power-ups), kept up to date
+-- by Buffs.luau. Missing = 1.
+Combat.damageBoost = {} :: { [Player]: number }
+-- Who last hit each player, so a takedown that downs them (Revive.luau)
+-- can be credited to the attacker.
+Combat.lastAttacker = {} :: { [Player]: Player }
 
 local function statsFor(player: Player): Stats
 	local stats = Combat.stats[player]
@@ -86,6 +98,7 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	if not Combat.enabled or humanoid.Health <= 0 then
 		return false
 	end
+	amount *= Combat.damageBoost[attacker] or 1
 	local model = humanoid.Parent
 	local victim = Players:GetPlayerFromCharacter(model)
 	local victimName
@@ -97,8 +110,12 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 		if victim:GetAttribute("DevGod") then
 			return false -- dev god mode
 		end
+		if victim:GetAttribute("Downed") then
+			return false -- already down: waiting for a revive
+		end
 		victimName = victim.DisplayName
 		victimTeam = victim.Team and victim.Team.Name
+		Combat.lastAttacker[victim] = attacker
 	elseif model and model:GetAttribute("DummyTeam") then
 		-- An NPC (dev training dummy or boss minion): it fights for the team
 		-- in its DummyTeam attribute.
@@ -114,6 +131,13 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	end
 	if model and model:FindFirstChildOfClass("ForceField") then
 		return false -- spawn protection
+	end
+	if victim and amount >= humanoid.Health then
+		for _, handler in Combat.lethalHitHandlers do
+			if handler(victim, humanoid, amount) then
+				return true -- absorbed: no damage, stats or kill
+			end
+		end
 	end
 	local dealt = math.min(amount, humanoid.Health)
 	humanoid:TakeDamage(amount)
@@ -198,6 +222,9 @@ function Combat.heal(healer: Player, humanoid: Humanoid, amount: number): boolea
 	local target = Players:GetPlayerFromCharacter(humanoid.Parent)
 	if target == nil or target == healer or target.Team ~= healer.Team then
 		return false
+	end
+	if target:GetAttribute("Downed") then
+		return false -- downed players need a revive, not a heal
 	end
 	local healed = math.min(amount, humanoid.MaxHealth - humanoid.Health)
 	if healed <= 0 then
@@ -318,6 +345,9 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 	if not Rules.isRoundTeam(teamName(player)) then
 		return -- lobby players aren't in the fight
 	end
+	if player:GetAttribute("Downed") then
+		return -- downed: can't shoot until revived
+	end
 	local character, _, root = Combat.aliveCharacter(player)
 	if not character then
 		return
@@ -375,6 +405,8 @@ function Combat.start()
 	Players.PlayerRemoving:Connect(function(player)
 		lastFired[player] = nil
 		Combat.movementExcusedUntil[player] = nil
+		Combat.damageBoost[player] = nil
+		Combat.lastAttacker[player] = nil
 	end)
 end
 

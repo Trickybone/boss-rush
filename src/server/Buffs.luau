@@ -1,0 +1,91 @@
+-- Temporary boosts on a player: more damage and/or more speed.
+-- Used by Last Human, boss enrage and supply drop power-ups. Each source
+-- sets its own named buff, so they stack and can be removed separately:
+--   Buffs.set(player, "LastHuman", { Damage = 1.5, Speed = 1.5 })
+--   Buffs.set(player, "LastHuman", nil) -- remove it
+--
+-- Damage goes through Combat.damageBoost (read by Combat.damage); speed
+-- changes the humanoid's WalkSpeed, measured from the speed it had before
+-- any buff (saved on the humanoid as the BaseWalkSpeed attribute).
+-- The maths is Rules.combineBuffs (tested in tests/round.spec.luau).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Rules = require(ReplicatedStorage.Shared.Rules)
+local Combat = require(script.Parent.Combat)
+
+local Buffs = {}
+
+export type Buff = { Damage: number?, Speed: number? }
+
+local active: { [Player]: { [string]: Buff } } = {}
+
+-- The humanoid's walk speed without buffs. Saved the first time it's
+-- needed, so later changes are always measured from the real base.
+function Buffs.baseSpeed(humanoid: Humanoid): number
+	local base = humanoid:GetAttribute("BaseWalkSpeed")
+	if typeof(base) ~= "number" then
+		base = humanoid.WalkSpeed
+		humanoid:SetAttribute("BaseWalkSpeed", base)
+	end
+	return base :: number
+end
+
+-- Re-applies the player's buffs (call after anything that changes them,
+-- or after a revive). Downed players don't move at all.
+function Buffs.refresh(player: Player)
+	local damage, speed = Rules.combineBuffs(active[player] or {})
+	Combat.damageBoost[player] = if damage ~= 1 then damage else nil
+	-- Shown on the HUD (DamageMeter.luau), read-only for clients.
+	player:SetAttribute("DamageBoost", if damage ~= 1 then damage else nil)
+	player:SetAttribute("SpeedBoost", if speed ~= 1 then speed else nil)
+
+	local _, humanoid = Combat.aliveCharacter(player)
+	if not humanoid then
+		return
+	end
+	local base = Buffs.baseSpeed(humanoid)
+	if player:GetAttribute("Downed") then
+		humanoid.WalkSpeed = 0
+	else
+		humanoid.WalkSpeed = base * speed
+	end
+	-- Moving faster on purpose isn't cheating: give the movement check a
+	-- moment to see the new speed.
+	Combat.excuseMovement(player, 0.5)
+end
+
+function Buffs.set(player: Player, name: string, buff: Buff?)
+	local list = active[player]
+	if not list then
+		list = {}
+		active[player] = list
+	end
+	list[name] = buff
+	Buffs.refresh(player)
+end
+
+function Buffs.has(player: Player, name: string): boolean
+	local list = active[player]
+	return list ~= nil and list[name] ~= nil
+end
+
+-- Removes every buff from everyone (round end).
+function Buffs.clearAll()
+	for player in active do
+		active[player] = nil
+		if player.Parent then
+			Buffs.refresh(player)
+		end
+	end
+	table.clear(Combat.damageBoost)
+end
+
+function Buffs.start()
+	Players.PlayerRemoving:Connect(function(player)
+		active[player] = nil
+	end)
+end
+
+return Buffs

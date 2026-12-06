@@ -40,6 +40,12 @@
         },
         "VoteArena": {
           "$className": "RemoteEvent"
+        },
+        "RoundStats": {
+          "$className": "RemoteEvent"
+        },
+        "Callout": {
+          "$className": "RemoteEvent"
         }
       },
       "ArenaVote": {

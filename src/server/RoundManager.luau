@@ -9,6 +9,7 @@
 --   BossName      the boss's DisplayName
 --   BossId        name of the boss's module in Shared.Bosses
 --   BossLow       true once the boss drops below Config.BossLowThreshold
+--                 (the boss also enrages then: faster, see Config.Rounds)
 --   ArenaVoting, ArenaId, ArenaName: see ArenaVote.luau
 
 local Players = game:GetService("Players")
@@ -24,6 +25,13 @@ local Lobby = require(script.Parent.Lobby)
 local DevMode = require(script.Parent.DevMode)
 local ArenaVote = require(script.Parent.ArenaVote)
 local MovementCheck = require(script.Parent.MovementCheck)
+-- Round features (each file explains itself).
+local Buffs = require(script.Parent.Buffs)
+local RoundStats = require(script.Parent.RoundStats)
+local LastHuman = require(script.Parent.LastHuman)
+local Revive = require(script.Parent.Revive)
+local Hazards = require(script.Parent.Hazards)
+local SupplyDrops = require(script.Parent.SupplyDrops)
 local Rules = require(Shared.Rules)
 local Weapons = require(Shared.Weapons)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -157,6 +165,10 @@ end
 
 local lastBoss: Player? = nil
 
+-- Boss queue points (only used when Config.BossQueue is on). Not saved:
+-- they start at 0 each time a player joins a server.
+local bossQueue: { [Player]: number } = {}
+
 -- Fewest players needed to start (dev solo mode lowers it to 1).
 local function minPlayers(): number
 	return if DevMode.flags.Solo then 1 else Config.MinPlayers
@@ -179,23 +191,17 @@ local function pickBoss(candidates: { Player }): Player
 			end
 		end
 	end
-	-- Random, but avoid giving the same person the boss twice in a row.
-	local pool = {}
-	for _, player in candidates do
-		if player ~= lastBoss then
-			table.insert(pool, player)
-		end
-	end
-	if #pool == 0 then
-		pool = candidates
-	end
-	return pool[math.random(1, #pool)]
+	-- Random (or by queue points when Config.BossQueue is on), but never
+	-- the same person twice in a row. The rule is in Shared/Rules.luau.
+	local queue = if Config.BossQueue then bossQueue else nil
+	return Rules.pickBoss(candidates, lastBoss, queue, math.random)
 end
 
 local function countAliveFighters(fighters: { Player }): number
 	local alive = 0
 	for _, player in fighters do
-		if player.Parent and player.Team == FighterTeam and Combat.aliveCharacter(player) then
+		-- Downed players (waiting for a revive) don't count as alive.
+		if player.Parent and player.Team == FighterTeam and Combat.aliveCharacter(player) and not player:GetAttribute("Downed") then
 			alive += 1
 		end
 	end
@@ -308,6 +314,9 @@ local function runRound()
 	announce("FIGHT!")
 	setState("Active")
 	Combat.enabled = true
+	RoundStats.begin(participants) -- damage meter and the end-of-round stats
+	Hazards.begin(currentArena, participants) -- only if the arena has any
+	SupplyDrops.begin(participants)
 	local fightStartedAt = os.clock() -- short rounds pay fewer points
 	local bossLowAnnounced = false
 
@@ -321,8 +330,12 @@ local function runRound()
 		if bossAlive and not bossLowAnnounced and bossHumanoid.Health / bossHumanoid.MaxHealth < Config.BossLowThreshold then
 			bossLowAnnounced = true
 			ReplicatedStorage:SetAttribute("BossLow", true)
-			announce(`{def.DisplayName} is almost down! Finish it!`)
+			announce(`{def.DisplayName} is ENRAGED! Finish it!`)
+			-- Enrage: the boss gets faster (clients shake the screen and
+			-- change the music when BossLow turns on).
+			Buffs.set(boss, "Enrage", { Speed = Config.Rounds.EnrageSpeed })
 		end
+		LastHuman.update(fighters)
 		if DevMode.endRequest then
 			result = DevMode.endRequest
 			DevMode.endRequest = nil
@@ -351,22 +364,19 @@ local function runRound()
 	end
 	lastBoss = boss
 
-	-- Wins and points, a moment after the result is announced.
-	task.wait(1.5)
-	local fightersWon = result == "PlayersWin"
-	for _, player in participants do
-		if player.Parent then
-			local isBoss = player == boss
-			local won = if isBoss then not fightersWon else fightersWon
-			if won then
-				PlayerData.addWin(player)
+	-- Boss queue: fighters move up, the boss goes back to the end.
+	if Config.BossQueue then
+		Rules.updateQueue(bossQueue, fighters, boss, Config.BossQueuePerRound)
+		for _, player in participants do
+			if player.Parent then
+				player:SetAttribute("BossQueuePoints", bossQueue[player] or 0)
 			end
-			-- The maths is in Shared/Rules.luau (tested in tests/rules.spec.luau).
-			local points, breakdown = Rules.roundPoints(Combat.stats[player], isBoss, won, fightSeconds)
-			PlayerData.addPoints(player, points)
-			Remotes.RoundSummary:FireClient(player, points, breakdown, won)
 		end
 	end
+
+	-- Wins, points and the stats screen, a moment after the result is announced.
+	task.wait(1.5)
+	RoundStats.finish(participants, boss, result, fightSeconds)
 	task.wait(math.max(0, endScreenTime() - 1.5))
 end
 
@@ -380,6 +390,13 @@ local function cleanUpRound()
 	ReplicatedStorage:SetAttribute("BossLow", false)
 	DevMode.clearDummies()
 	BossAbilities.clearMinions() -- the Summoner's minions
+	-- Round features: nothing they made or changed outlives the round.
+	Revive.clear()
+	LastHuman.clear()
+	Buffs.clearAll()
+	Hazards.clear()
+	SupplyDrops.clear()
+	RoundStats.clear()
 	for _, player in Players:GetPlayers() do
 		-- People already waiting in the lobby can stay where they are.
 		if player.Team ~= LobbyTeam or not Combat.aliveCharacter(player) then
@@ -491,6 +508,12 @@ function RoundManager.start()
 	end
 
 	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerRemoving:Connect(function(player)
+		bossQueue[player] = nil
+		if lastBoss == player then
+			lastBoss = nil
+		end
+	end)
 	for _, player in Players:GetPlayers() do
 		task.spawn(onPlayerAdded, player)
 	end

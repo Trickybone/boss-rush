@@ -20,9 +20,9 @@ time, and ask for a screenshot when unsure where something is in Studio's UI
 
 | Folder | Goes to | Contents |
 |---|---|---|
-| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `PlayerData` (DataStore, shop), `Lobby`, `MovementCheck` (light anti-cheat: teleports, leaving the arena), `DevMode` (dev tools, server-checked) |
-| `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel` |
-| `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Rarities`, `Sounds`, `Bosses/*` |
+| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `PlayerData` (DataStore, shop), `Lobby`, `MovementCheck` (light anti-cheat: teleports, leaving the arena), `DevMode` (dev tools, server-checked). Round features: `RoundStats` (damage meter, end-of-round stats, MVP, points), `Buffs` (damage/speed boosts), `LastHuman`, `Revive` (downed players), `Callouts`, `Hazards` (arena hazards), `SupplyDrops` |
+| `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel`, `DamageMeter`, `RoundStatsScreen`, `CalloutWheel` (hold Q), `ReviveUI`, `Enrage` (screen shake) |
+| `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Rarities`, `Sounds`, `Bosses/*`, `Rules` (pure, tested), `Callouts`, `Hazards`, `SupplyDrops` |
 | `src/character` | StarterCharacterScripts | disables health regen |
 
 Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
@@ -44,11 +44,17 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
    (`RoundState`, `TimeLeft`, `BossUserId`, `BossName`, `BossId`, `BossLow`,
    `ArenaVoting`, `ArenaId`, `ArenaName`), the `ReplicatedStorage.ArenaVote`
    folder (one IntValue of votes per arena) and on players (`Points`,
-   `OwnedWeapons`, `EquippedWeapon`, `CD_<ability>`, `VotedArena`).
+   `OwnedWeapons`, `EquippedWeapon`, `CD_<ability>`, `VotedArena`,
+   `RoundDamage`, `Downed`, `BleedOutAt`, `LastHuman`, `DamageBoost`,
+   `SpeedBoost`, `PowerUp`, `PowerUpEndsAt`, `BossQueuePoints`). `Downed`
+   is also set on a downed fighter's character, and Buffs saves
+   `BaseWalkSpeed` on humanoids. `BossLow` also means the boss is enraged.
    Keep these names stable; several scripts read them.
 5. **Design decisions the owner has made. Don't change these without asking:**
    - The boss is always picked at random (never the same player twice in a
      row when there's a choice). No boss volunteering or voting.
+     (`Config.BossQueue`, off by default, is an optional queue the owner
+     can try; leave it off unless the owner turns it on.)
    - Weapons are bought with points earned in rounds. No random loot drops.
 6. **Never run `rojo build` with the output `boss-rush.rbxl`.** It would erase
    the map. To check the project builds, use a temporary file:
@@ -85,6 +91,8 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
   fresh computer gets it with `rokit install`.
   - `tests/rules.spec.luau` tests `src/shared/Rules.luau`: prices, saved-data
     sanitising, shop checks, round points, position validation.
+  - `tests/round.spec.luau` tests the round-feature rules (MVP, damage
+    meter, Last Human, buffs, callouts, supply drops, hazards, boss queue).
   - `tests/data.spec.luau` checks every weapon, rarity, boss and sound data
     file has the fields the scripts need (a new boss is checked automatically;
     ability Kinds are read from `BossAbilities.luau`).
@@ -126,6 +134,9 @@ name in Workspace, add it here.
 | `Lobby` (Model, optional) | `Spawn` part, `Leaderboard` part, a ProximityPrompt named `ShopPrompt`. The owner's lobby is kept. At runtime `Lobby.luau` adds any of these that are missing, plus decorations, in a `Furnishings` folder placed relative to the biggest flat part (the floor). With no `Lobby` model at all, a plain walled floor is made at `Config.LobbyPosition`. | `Lobby` |
 | `Arenas.StoneArena`, `Arenas.FrozenRuins` (Models) | The two arenas in the map today (DisplayNames "Stone Arena" and "Frozen Ruins"). Frozen Ruins sits at x=450, Stone Arena at the origin, the lobby at x=-220. Place a new arena at least ~250 studs from the others. | `Arenas` |
 | `BossMinions` (Folder) | Made and emptied by code: the Summoner's minions. Don't put anything in the map with this name. | `BossAbilities`, `RoundManager` |
+| `Hazards` attribute on an arena Model | Optional string: hazard names from `Shared/Hazards.luau`, separated by commas (e.g. `"LavaVent"`, `"Icicles, LavaVent"`). Turns those hazards on in that arena; no attribute = no hazards. | `Hazards` |
+| `HazardEffects`, `SupplyDrops` (Folders) | Made and emptied by code (hazard effects, supply crates). Don't put anything in the map with these names. | `Hazards`, `SupplyDrops` |
+| `RevivePrompt` (ProximityPrompt) | Made by code on downed fighters. Don't use this name in the map. | `Revive`, `ReviveUI` |
 
 ## Working alongside other sessions
 

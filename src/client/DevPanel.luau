@@ -90,6 +90,12 @@ local entries: { Entry } = {
 	{ command = "GivePoints", label = function()
 		return "+1000 points"
 	end },
+	{ command = "DropSupply", label = function()
+		return "Drop a supply crate"
+	end },
+	{ command = "ToggleHazards", label = function()
+		return `All hazards in every arena: {onOff(attr("DevAllHazards"))}`
+	end },
 }
 
 local function buildPanel(gui: ScreenGui)

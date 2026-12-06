@@ -82,9 +82,16 @@ end
 
 -- Points a player earned this round, and a readable breakdown.
 -- `activeSeconds` is how long the fight lasted (nil = a full round). A
--- round shorter than Config.Points.MinRoundTime pays no "played" or "win"
--- bonus, so resetting at the start of every round can't farm points.
-function Rules.roundPoints(stats: Stats?, isBoss: boolean, won: boolean, activeSeconds: number?): (number, string)
+-- round shorter than Config.Points.MinRoundTime pays no "played", "win",
+-- "MVP" or boss-time bonus, so resetting at the start of every round
+-- can't farm points. `isMvp`: this player was the round's MVP.
+function Rules.roundPoints(
+	stats: Stats?,
+	isBoss: boolean,
+	won: boolean,
+	activeSeconds: number?,
+	isMvp: boolean?
+): (number, string)
 	local s = stats or { Damage = 0, Healing = 0, Kills = 0 }
 	local rules = Config.Points
 	local total = 0
@@ -108,6 +115,14 @@ function Rules.roundPoints(stats: Stats?, isBoss: boolean, won: boolean, activeS
 		add("played", rules.Participation)
 		if won then
 			add("win", rules.WinBonus)
+		end
+		if isMvp then
+			add("MVP", rules.MVPBonus or 0)
+		end
+		if isBoss then
+			-- The boss earns more for playing: per minute of fighting.
+			local seconds = math.min(activeSeconds or Config.RoundTime, Config.RoundTime)
+			add("boss time", seconds / 60 * (rules.BossPerMinute or 0))
 		end
 	end
 	return total, table.concat(parts, ", ")
@@ -229,6 +244,182 @@ function Rules.pickArena(votes: { [any]: string }, arenaIds: { string }, roll: (
 		end
 	end
 	return leaders[math.clamp(roll(#leaders), 1, #leaders)]
+end
+
+-- Round stats and MVP -----------------------------------------------------
+
+-- How well someone played, for picking the MVP: damage, healing and
+-- kills (a kill is worth 100 damage).
+function Rules.mvpScore(stats: Stats?): number
+	if not stats then
+		return 0
+	end
+	return stats.Damage + stats.Healing + stats.Kills * 100
+end
+
+-- The MVP: the entry with the best mvpScore (the first one on a tie).
+-- `entries` is a list of { key = any, stats = Stats }. Nil if nobody
+-- scored anything.
+function Rules.pickMvp(entries: { { key: any, stats: Stats? } }): any
+	local bestKey, bestScore = nil, 0
+	for _, entry in entries do
+		local score = Rules.mvpScore(entry.stats)
+		if score > bestScore then
+			bestKey, bestScore = entry.key, score
+		end
+	end
+	return bestKey
+end
+
+-- The live damage meter: the `count` entries with the most damage, most
+-- first (ties by name, so the list doesn't flicker). Entries with no
+-- damage are left out. `entries` is a list of { name = string, damage = number }.
+function Rules.topDamage(entries: { { name: string, damage: number } }, count: number): { { name: string, damage: number } }
+	local list = {}
+	for _, entry in entries do
+		if typeof(entry.damage) == "number" and entry.damage > 0 then
+			table.insert(list, entry)
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.damage ~= b.damage then
+			return a.damage > b.damage
+		end
+		return a.name < b.name
+	end)
+	local top = {}
+	for i = 1, math.min(count, #list) do
+		top[i] = list[i]
+	end
+	return top
+end
+
+-- Last Human ---------------------------------------------------------------
+
+-- The Last Human: the one fighter still standing, but only in a round that
+-- started with at least two fighters. `standing` lists the fighters who
+-- are alive and not downed. Nil when there's no Last Human.
+function Rules.lastHuman(standing: { any }, fightersAtStart: number): any
+	if fightersAtStart >= 2 and #standing == 1 then
+		return standing[1]
+	end
+	return nil
+end
+
+-- Buffs: the combined multipliers of every active buff (each a table with
+-- optional Damage and Speed multipliers). Junk values count as 1, and the
+-- result is kept between 0.25 and 4 so a data typo can't break a round.
+function Rules.combineBuffs(buffs: { [any]: { Damage: number?, Speed: number? } }): (number, number)
+	local damage, speed = 1, 1
+	for _, buff in buffs do
+		local d, s = buff.Damage, buff.Speed
+		if typeof(d) == "number" and d == d and d > 0 then
+			damage *= d
+		end
+		if typeof(s) == "number" and s == s and s > 0 then
+			speed *= s
+		end
+	end
+	return math.clamp(damage, 0.25, 4), math.clamp(speed, 0.25, 4)
+end
+
+-- Callouts -----------------------------------------------------------------
+
+-- Is `choice` (sent by a client, so it can be anything) the number of one
+-- of the `count` callout messages?
+function Rules.isValidCallout(choice: unknown, count: number): boolean
+	return typeof(choice) == "number" and choice == math.floor(choice) and choice >= 1 and choice <= count
+end
+
+-- Supply drops and hazards --------------------------------------------------
+
+-- Picks one item from a list of tables with a Weight (a missing or bad
+-- Weight counts as 0). `roll` is a number from 0 up to (not including) 1
+-- (the game passes math.random(); tests pass a fixed one). Nil for an
+-- empty list or all-zero weights.
+function Rules.pickWeighted<T>(items: { T }, roll: number): T?
+	local total = 0
+	local function weightOf(item: any): number
+		local w = item.Weight
+		return if typeof(w) == "number" and w == w and w > 0 then w else 0
+	end
+	for _, item in items do
+		total += weightOf(item)
+	end
+	if total <= 0 then
+		return nil
+	end
+	local target = math.clamp(roll, 0, 0.999999) * total
+	for _, item in items do
+		target -= weightOf(item)
+		if target < 0 then
+			return item
+		end
+	end
+	return nil
+end
+
+-- The hazards an arena turns on: its "Hazards" attribute is a list of
+-- names separated by commas. Names not in `known` (Shared/Hazards) are
+-- skipped, and each name counts once. Anything that isn't a string = none.
+function Rules.parseHazards(attribute: unknown, known: { [string]: any }): { string }
+	local list = {}
+	if typeof(attribute) ~= "string" then
+		return list
+	end
+	for name in string.gmatch(attribute :: string, "[^,]+") do
+		name = string.match(name, "^%s*(.-)%s*$") :: string
+		if known[name] and not table.find(list, name) then
+			table.insert(list, name)
+		end
+	end
+	return list
+end
+
+-- Boss pick ----------------------------------------------------------------
+
+-- Picks the next boss from `candidates` (a list; usually Players).
+-- Never `lastBoss` twice in a row when there's someone else.
+-- `queue` (only when Config.BossQueue is on) maps candidates to their
+-- queue points: the most points wins. Without a queue it's random.
+-- `roll(n)` returns a whole number from 1 to n (math.random in the game).
+function Rules.pickBoss(candidates: { any }, lastBoss: any, queue: { [any]: number }?, roll: (number) -> number): any
+	local pool = {}
+	for _, candidate in candidates do
+		if candidate ~= lastBoss then
+			table.insert(pool, candidate)
+		end
+	end
+	if #pool == 0 then
+		pool = table.clone(candidates)
+	end
+	if #pool == 0 then
+		return nil
+	end
+	if queue then
+		local best = -math.huge
+		local leaders = {}
+		for _, candidate in pool do
+			local points = queue[candidate] or 0
+			if points > best then
+				best = points
+				leaders = { candidate }
+			elseif points == best then
+				table.insert(leaders, candidate)
+			end
+		end
+		pool = leaders
+	end
+	return pool[math.clamp(roll(#pool), 1, #pool)]
+end
+
+-- After a round with the boss queue on: every player who fought (not the
+-- boss) gains `perRound` points; the boss goes back to 0. Changes `queue`.
+function Rules.updateQueue(queue: { [any]: number }, fighters: { any }, boss: any, perRound: number)
+	for _, fighter in fighters do
+		queue[fighter] = (queue[fighter] or 0) + perRound
+	end
+	queue[boss] = 0
 end
 
 return Rules

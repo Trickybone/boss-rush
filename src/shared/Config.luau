@@ -49,6 +49,48 @@ local Config = {
 		-- or WinBonus, so two accounts can't farm points by resetting the
 		-- moment a round starts. Damage, healing and kills still pay.
 		MinRoundTime = 30,
+		-- Performance extras (see Rules.roundPoints):
+		MVPBonus = 20, -- the round's MVP (best damage + healing + kills)
+		-- The boss plays alone against everyone, so it earns this much per
+		-- minute it fought (rounds shorter than MinRoundTime pay none).
+		BossPerMinute = 8,
+	},
+
+	-- Boss queue: when true, every round a fighter plays adds QueuePerRound
+	-- queue points, and the player with the most becomes the next boss
+	-- (their points go back to 0). When false (the default), the boss is
+	-- picked at random, as before.
+	BossQueue = false,
+	BossQueuePerRound = 10,
+
+	-- Round features (RoundStats, LastHuman, Revive, Callouts, Hazards,
+	-- SupplyDrops in src/server).
+	Rounds = {
+		-- Last Human: the only fighter still standing hits harder and runs faster.
+		LastHumanDamage = 1.5,
+		LastHumanSpeed = 1.5,
+		-- Boss enrage: below BossLowThreshold health the boss runs faster.
+		EnrageSpeed = 1.3,
+		-- Live damage meter: how many names it shows.
+		DamageMeterRows = 5,
+		-- Revives: a fighter who would die is "downed" instead for
+		-- ReviveWindow seconds; a teammate holding E for ReviveHoldTime
+		-- brings them back with ReviveHealth of their max health.
+		Revives = true,
+		ReviveWindow = 10,
+		ReviveHoldTime = 2.5,
+		ReviveHealth = 0.35,
+		ReviveDistance = 10,
+		-- Callouts (hold Q): at most one every CalloutCooldown seconds.
+		CalloutCooldown = 2,
+		-- Supply drops: the first lands SupplyFirst seconds into the fight,
+		-- then one every SupplyInterval seconds. Unclaimed crates vanish
+		-- after SupplyLifetime seconds. Contents are in Shared/SupplyDrops.
+		SupplyFirst = 60,
+		SupplyInterval = 90,
+		SupplyFallTime = 3,
+		SupplyLifetime = 30,
+		SupplyPickupDistance = 7,
 	},
 	-- Studio testing helpers (real games on Roblox ignore these):
 	-- StudioUnlockAll: every weapon usable, so you can try them all. Turn
