@@ -20,6 +20,7 @@ local Rules = require(Shared.Rules)
 local Items = require(Shared.SupplyDrops)
 local Combat = require(script.Parent.Combat)
 local Buffs = require(script.Parent.Buffs)
+local MovementCheck = require(script.Parent.MovementCheck)
 local Effects = require(script.Parent.Effects)
 local DevMode = require(script.Parent.DevMode)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -31,9 +32,10 @@ local FALL_HEIGHT = 120
 
 local roundId = 0
 local participants: { Player } = {}
--- Each boost gets a number, so an old boost wearing off can't remove a
--- newer one.
+-- Each boost gets a number (never reused), so an old boost wearing off
+-- can't remove a newer one, even one from a later round.
 local boostToken: { [Player]: number } = {}
+local nextToken = 0
 
 local function folder(): Folder
 	local f = workspace:FindFirstChild("SupplyDrops")
@@ -67,7 +69,8 @@ local function giveItem(player: Player, item)
 		humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + humanoid.MaxHealth * item.Heal)
 	end
 	if item.Damage or item.Speed then
-		local token = (boostToken[player] or 0) + 1
+		nextToken += 1
+		local token = nextToken
 		boostToken[player] = token
 		local duration = item.Duration or 15
 		Buffs.set(player, "Supply", { Damage = item.Damage, Speed = item.Speed })
@@ -160,12 +163,21 @@ function SupplyDrops.drop(): boolean
 		end
 		Effects.burst(resting, 5, CRATE_COLOR)
 		Effects.sound("Slam", resting)
-		-- Wait for a fighter to walk up to it.
+		-- Wait for a fighter to walk up to it. Positions are the ones the
+		-- movement check approved, and a fighter must be close on two checks
+		-- in a row, so teleporting to the crate for a moment doesn't work.
 		local expires = os.clock() + rules.SupplyLifetime
+		local closeBefore: { [Player]: boolean } = {}
 		while roundId == myRound and crate.Parent and Combat.enabled and os.clock() < expires do
+			local closeNow: { [Player]: boolean } = {}
 			for _, player in standingFighters() do
-				local _, _, fighterRoot = Combat.aliveCharacter(player)
-				if fighterRoot and (fighterRoot.Position - resting).Magnitude <= rules.SupplyPickupDistance then
+				local position = MovementCheck.trustedPosition(player)
+				if position and (position - resting).Magnitude <= rules.SupplyPickupDistance then
+					closeNow[player] = true
+				end
+			end
+			for player in closeNow do
+				if closeBefore[player] then
 					crate:Destroy()
 					local item = Rules.pickWeighted(Items, math.random())
 					if item then
@@ -174,7 +186,8 @@ function SupplyDrops.drop(): boolean
 					return
 				end
 			end
-			task.wait(0.2)
+			closeBefore = closeNow
+			task.wait(0.25)
 		end
 		crate:Destroy()
 	end)

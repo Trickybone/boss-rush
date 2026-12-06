@@ -46,14 +46,19 @@ function Buffs.refresh(player: Player)
 		return
 	end
 	local base = Buffs.baseSpeed(humanoid)
+	local before = humanoid.WalkSpeed
 	if player:GetAttribute("Downed") then
 		humanoid.WalkSpeed = 0
 	else
 		humanoid.WalkSpeed = base * speed
+		-- Slowing down: the movement check's next look still covers some
+		-- time at the old, faster speed, so excuse that one check. (Speeding
+		-- up needs nothing: the check uses the current WalkSpeed. Downed
+		-- players get no excuse; Revive keeps them in place.)
+		if humanoid.WalkSpeed < before then
+			Combat.excuseMovement(player, 0)
+		end
 	end
-	-- Moving faster on purpose isn't cheating: give the movement check a
-	-- moment to see the new speed.
-	Combat.excuseMovement(player, 0.5)
 end
 
 function Buffs.set(player: Player, name: string, buff: Buff?)

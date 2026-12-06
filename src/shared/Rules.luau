@@ -119,8 +119,9 @@ function Rules.roundPoints(
 		if isMvp then
 			add("MVP", rules.MVPBonus or 0)
 		end
-		if isBoss then
-			-- The boss earns more for playing: per minute of fighting.
+		if isBoss and s.Damage > 0 then
+			-- The boss earns more for playing: per minute of fighting (only
+			-- if it actually fought, so an idle boss doesn't get it).
 			local seconds = math.min(activeSeconds or Config.RoundTime, Config.RoundTime)
 			add("boss time", seconds / 60 * (rules.BossPerMinute or 0))
 		end
@@ -321,6 +322,15 @@ function Rules.combineBuffs(buffs: { [any]: { Damage: number?, Speed: number? } 
 		end
 	end
 	return math.clamp(damage, 0.25, 4), math.clamp(speed, 0.25, 4)
+end
+
+-- Revives ------------------------------------------------------------------
+
+-- Did someone really hold the revive button? `started` is when the server
+-- saw the hold begin (nil = it never did), `now` the current time and
+-- `holdTime` the prompt's HoldDuration. A little slack for network lag.
+function Rules.heldLongEnough(started: number?, now: number, holdTime: number): boolean
+	return started ~= nil and now - started >= holdTime * 0.8
 end
 
 -- Callouts -----------------------------------------------------------------

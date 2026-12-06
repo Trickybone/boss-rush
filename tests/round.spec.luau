@@ -25,24 +25,41 @@ test("the MVP gets the MVP bonus", function()
 	expect.truthy(string.find(breakdown, `MVP {P.MVPBonus}`, 1, true), "breakdown mentions MVP")
 end)
 
+-- 5 damage: earns no damage points, but counts as having fought.
+local FOUGHT = stats(5, 0, 0)
+
 test("the boss earns points per minute fought, fighters don't", function()
-	local bossTwo = Rules.roundPoints(nil, true, false, 120)
-	local bossFour = Rules.roundPoints(nil, true, false, 240)
+	local bossTwo = Rules.roundPoints(FOUGHT, true, false, 120)
+	local bossFour = Rules.roundPoints(FOUGHT, true, false, 240)
 	expect.equal(bossFour - bossTwo, math.floor(4 * P.BossPerMinute) - math.floor(2 * P.BossPerMinute))
-	local fighter = Rules.roundPoints(nil, false, false, 240)
+	local fighter = Rules.roundPoints(FOUGHT, false, false, 240)
 	expect.equal(fighter, P.Participation)
 end)
 
+test("an idle boss (no damage) gets no boss time", function()
+	expect.equal(Rules.roundPoints(nil, true, false, 240), P.Participation)
+	expect.equal(Rules.roundPoints(stats(0, 0, 0), true, false, 240), P.Participation)
+end)
+
 test("boss time is capped at the round length", function()
-	local capped = Rules.roundPoints(nil, true, false, Config.RoundTime * 10)
-	local full = Rules.roundPoints(nil, true, false, Config.RoundTime)
+	local capped = Rules.roundPoints(FOUGHT, true, false, Config.RoundTime * 10)
+	local full = Rules.roundPoints(FOUGHT, true, false, Config.RoundTime)
 	expect.equal(capped, full)
 end)
 
 test("a too-short round pays no MVP or boss time", function()
 	local short = P.MinRoundTime - 1
-	expect.equal(Rules.roundPoints(nil, true, true, short, true), 0)
-	expect.equal(Rules.roundPoints(nil, false, true, short, true), 0)
+	expect.equal(Rules.roundPoints(FOUGHT, true, true, short, true), 0)
+	expect.equal(Rules.roundPoints(FOUGHT, false, true, short, true), 0)
+end)
+
+testkit.group("heldLongEnough")
+
+test("a full hold counts, a short or missing one doesn't", function()
+	expect.truthy(Rules.heldLongEnough(10, 12.5, 2.5), "held 2.5 of 2.5 s")
+	expect.truthy(Rules.heldLongEnough(10, 12.1, 2.5), "held 2.1 of 2.5 s (lag slack)")
+	expect.falsy(Rules.heldLongEnough(10, 10.3, 2.5), "held 0.3 s")
+	expect.falsy(Rules.heldLongEnough(nil, 100, 2.5), "hold never began")
 end)
 
 testkit.group("pickMvp")

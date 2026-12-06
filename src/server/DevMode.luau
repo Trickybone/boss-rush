@@ -148,6 +148,9 @@ function commands.Heal(player)
 	if not humanoid or humanoid.Health <= 0 then
 		return "You need to be alive to heal."
 	end
+	if player:GetAttribute("Downed") then
+		return "You're downed: a teammate has to revive you."
+	end
 	humanoid.Health = humanoid.MaxHealth
 	return "Healed to full."
 end

@@ -204,13 +204,9 @@ test("a fighter's kill is the boss kill bonus", function()
 end)
 
 test("the boss gets the fighter kill bonus for each kill", function()
-	local total, breakdown = Rules.roundPoints({ Damage = 0, Healing = 0, Kills = 3 }, true, true, 60)
-	local bossTime = math.floor(P.BossPerMinute)
-	expect.equal(total, 3 * P.FighterKillBonus + P.Participation + P.WinBonus + bossTime)
-	expect.equal(
-		breakdown,
-		`kills {3 * P.FighterKillBonus}, played {P.Participation}, win {P.WinBonus}, boss time {bossTime}`
-	)
+	local total, breakdown = Rules.roundPoints({ Damage = 0, Healing = 0, Kills = 3 }, true, true)
+	expect.equal(total, 3 * P.FighterKillBonus + P.Participation + P.WinBonus)
+	expect.equal(breakdown, `kills {3 * P.FighterKillBonus}, played {P.Participation}, win {P.WinBonus}`)
 end)
 
 testkit.group("isPosition")

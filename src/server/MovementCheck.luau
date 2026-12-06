@@ -25,7 +25,7 @@ local Combat = require(script.Parent.Combat)
 
 local MovementCheck = {}
 
-type LastGood = { character: Model, pivot: CFrame }
+type LastGood = { character: Model, pivot: CFrame, at: number }
 
 local lastGood: { [Player]: LastGood } = {}
 local outsideSince: { [Player]: number } = {}
@@ -88,7 +88,7 @@ local function checkPlayer(player: Player, now: number, dt: number)
 		character:PivotTo(previous.pivot) -- back to the last good spot
 		position = previous.pivot.Position
 	else
-		lastGood[player] = { character = character, pivot = character:GetPivot() }
+		lastGood[player] = { character = character, pivot = character:GetPivot(), at = now }
 	end
 
 	-- 2. Arena bounds.
@@ -102,6 +102,18 @@ local function checkPlayer(player: Player, now: number, dt: number)
 	else
 		outsideSince[player] = nil
 	end
+end
+
+-- Where the player was at the last check that found nothing wrong, if
+-- that was in the last second; else nil. Features that reward standing
+-- somewhere (revives, supply crates) use this instead of the live
+-- position, so a quick teleport there and back doesn't count.
+function MovementCheck.trustedPosition(player: Player): Vector3?
+	local good = lastGood[player]
+	if good and good.character == player.Character and os.clock() - good.at <= 1 then
+		return good.pivot.Position
+	end
+	return nil
 end
 
 function MovementCheck.start()

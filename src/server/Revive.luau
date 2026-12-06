@@ -17,15 +17,22 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
+local Rules = require(Shared.Rules)
 local Combat = require(script.Parent.Combat)
 local Buffs = require(script.Parent.Buffs)
+local MovementCheck = require(script.Parent.MovementCheck)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local Revive = {}
 
 local PROMPT_NAME = "RevivePrompt"
 
-type DownedInfo = { character: Model, prompt: ProximityPrompt }
+-- `pin`: where they went down. Characters move on their own player's
+-- device, so the server keeps a downed one in place itself.
+type DownedInfo = { character: Model, prompt: ProximityPrompt, pin: Vector3 }
+
+-- How far (sideways) a downed character may drift before being put back.
+local PIN_SLACK = 3
 
 local downed: { [Player]: DownedInfo } = {}
 -- Victims someone already got a takedown on this round.
@@ -96,22 +103,31 @@ local function revive(player: Player, info: DownedInfo, rescuer: Player)
 end
 
 -- Is `rescuer` allowed to revive `player` right now? Checked on the
--- server when the prompt finishes (never trust that the client should
--- have been able to see it).
-local function canRevive(rescuer: Player, player: Player, info: DownedInfo): boolean
+-- server when the hold starts, all through it, and when it finishes
+-- (never trust that the client should have been able to see it). The
+-- rescuer's position is the last one the movement check approved, so
+-- teleporting next to the downed player for a moment doesn't count.
+-- `checkRange` false skips the distance check (used when the hold starts:
+-- the approved position can lag half a second behind someone walking up).
+local function canRevive(rescuer: Player, player: Player, info: DownedInfo, checkRange: boolean): boolean
 	if rescuer == player or rescuer.Team ~= player.Team or not Combat.enabled then
 		return false
 	end
 	if not (rescuer.Team and rescuer.Team.Name == "Players") or rescuer:GetAttribute("Downed") then
 		return false
 	end
-	local _, _, rescuerRoot = Combat.aliveCharacter(rescuer)
-	local root = info.character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not (rescuerRoot and root) then
+	if not Combat.aliveCharacter(rescuer) then
+		return false
+	end
+	if not checkRange then
+		return true
+	end
+	local rescuerPosition = MovementCheck.trustedPosition(rescuer)
+	if not rescuerPosition then
 		return false
 	end
 	-- A little extra over the prompt's own distance, for lag.
-	return (rescuerRoot.Position - root.Position).Magnitude <= Config.Rounds.ReviveDistance + 4
+	return (rescuerPosition - info.pin).Magnitude <= Config.Rounds.ReviveDistance + 4
 end
 
 -- The lethal-hit handler (see Combat.lethalHitHandlers): downs fighters
@@ -125,7 +141,7 @@ local function onLethalHit(victim: Player, humanoid: Humanoid, _amount: number):
 		return false -- only fighters can be downed; the boss just dies
 	end
 	local character = humanoid.Parent :: Model?
-	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not (character and root) then
 		return false
 	end
@@ -145,15 +161,57 @@ local function onLethalHit(victim: Player, humanoid: Humanoid, _amount: number):
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = root
 
-	local info: DownedInfo = { character = character, prompt = prompt }
+	local info: DownedInfo = { character = character, prompt = prompt, pin = root.Position }
 	downed[victim] = info
 	local bleedOutAt = workspace:GetServerTimeNow() + rules.ReviveWindow
 	setDownedAttributes(victim, character, true, bleedOutAt)
 	Buffs.refresh(victim) -- WalkSpeed 0 while downed
 
+	-- The hold is timed on the server too: an exploit can fire Triggered
+	-- straight away, without holding. Walking away cancels the hold.
+	local holdStarted: { [Player]: number } = {}
+	prompt.PromptButtonHoldBegan:Connect(function(rescuer: Player)
+		if downed[victim] ~= info or not canRevive(rescuer, victim, info, false) then
+			return
+		end
+		local started = os.clock()
+		holdStarted[rescuer] = started
+		task.spawn(function()
+			task.wait(0.6) -- let the approved position catch up first
+			while holdStarted[rescuer] == started and downed[victim] == info do
+				if not canRevive(rescuer, victim, info, true) then
+					holdStarted[rescuer] = nil
+				end
+				task.wait(0.25)
+			end
+		end)
+	end)
+	prompt.PromptButtonHoldEnded:Connect(function(rescuer: Player)
+		-- Triggered fires just before HoldEnded, so this can't cancel a
+		-- finished hold; it stops a let-go hold from counting later.
+		holdStarted[rescuer] = nil
+	end)
 	prompt.Triggered:Connect(function(rescuer: Player)
-		if downed[victim] == info and canRevive(rescuer, victim, info) then
+		local started = holdStarted[rescuer]
+		holdStarted[rescuer] = nil
+		if not Rules.heldLongEnough(started, os.clock(), rules.ReviveHoldTime) then
+			return -- didn't really hold E
+		end
+		if downed[victim] == info and canRevive(rescuer, victim, info, true) then
 			revive(victim, info, rescuer)
+		end
+	end)
+
+	-- Keep the downed character where it fell.
+	task.spawn(function()
+		while downed[victim] == info do
+			task.wait(0.25)
+			if downed[victim] == info and root.Parent then
+				local drift = root.Position - info.pin
+				if Vector3.new(drift.X, 0, drift.Z).Magnitude > PIN_SLACK then
+					character:PivotTo(character:GetPivot() - Vector3.new(drift.X, 0, drift.Z))
+				end
+			end
 		end
 	end)
 
@@ -166,7 +224,8 @@ local function onLethalHit(victim: Player, humanoid: Humanoid, _amount: number):
 
 	-- Bleed out if nobody comes.
 	task.delay(rules.ReviveWindow, function()
-		if downed[victim] == info then
+		-- Only during the fight: once the round is over nobody bleeds out.
+		if downed[victim] == info and Combat.enabled then
 			clearDowned(victim)
 			humanoid.Health = 0
 		end
@@ -179,7 +238,8 @@ function Revive.isDowned(player: Player): boolean
 	return downed[player] ~= nil
 end
 
--- Round over: nobody stays downed. Called by the round manager.
+-- Round over: nobody stays downed (they keep 1 health until everyone is
+-- respawned). Called by the round manager as soon as the fight ends.
 function Revive.clear()
 	for player in downed do
 		clearDowned(player)

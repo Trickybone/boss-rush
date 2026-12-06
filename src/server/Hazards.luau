@@ -37,22 +37,23 @@ end
 -- Hurts anyone in the fight: fighters, the boss, minions and dummies.
 -- Same protections as attacks (spawn shield, dev god mode, downed), and a
 -- lethal hit on a fighter still downs them instead (Revive).
-local function hurt(humanoid: Humanoid, data)
+-- Returns true if the hazard hit them.
+local function hurt(humanoid: Humanoid, data): boolean
 	if not Combat.enabled or humanoid.Health <= 0 then
-		return
+		return false
 	end
 	local model = humanoid.Parent
 	if not model or model:FindFirstChildOfClass("ForceField") then
-		return
+		return false
 	end
 	local player = Players:GetPlayerFromCharacter(model)
 	local amount = data.Damage
 	if player then
 		if not Rules.isRoundTeam(player.Team and player.Team.Name) then
-			return
+			return false
 		end
 		if player:GetAttribute("DevGod") or player:GetAttribute("Downed") then
-			return
+			return false
 		end
 		if player == Combat.bossPlayer then
 			amount = data.BossDamage or data.Damage
@@ -62,20 +63,23 @@ local function hurt(humanoid: Humanoid, data)
 			Combat.lastAttacker[player] = nil
 			for _, handler in Combat.lethalHitHandlers do
 				if handler(player, humanoid, amount) then
-					return
+					return true
 				end
 			end
 		end
 	elseif not model:GetAttribute("DummyTeam") then
-		return -- not part of the fight
+		return false -- not part of the fight
 	end
 	humanoid:TakeDamage(amount)
+	return true
 end
 
 local function hurtAround(center: Vector3, data, lift: number?)
 	for _, humanoid in Combat.humanoidsInRadius(center, data.Radius) do
-		hurt(humanoid, data)
-		if lift and humanoid.Health > 0 then
+		local wasHit = hurt(humanoid, data)
+		local player = Players:GetPlayerFromCharacter(humanoid.Parent)
+		-- Only throw people the hazard actually hit (not shielded or downed ones).
+		if wasHit and lift and humanoid.Health > 0 and not (player and player:GetAttribute("Downed")) then
 			Combat.push(humanoid, Vector3.new(0, lift, 0))
 		end
 	end

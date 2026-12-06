@@ -353,6 +353,7 @@ local function runRound()
 	end
 
 	Combat.enabled = false
+	Revive.clear() -- nobody stays downed (or bleeds out) after the fight
 	local fightSeconds = os.clock() - fightStartedAt
 	setState("Ended")
 	if result == "PlayersWin" then
@@ -366,7 +367,13 @@ local function runRound()
 
 	-- Boss queue: fighters move up, the boss goes back to the end.
 	if Config.BossQueue then
-		Rules.updateQueue(bossQueue, fighters, boss, Config.BossQueuePerRound)
+		local stillHere = {}
+		for _, player in fighters do
+			if player.Parent then
+				table.insert(stillHere, player)
+			end
+		end
+		Rules.updateQueue(bossQueue, stillHere, boss, Config.BossQueuePerRound)
 		for _, player in participants do
 			if player.Parent then
 				player:SetAttribute("BossQueuePoints", bossQueue[player] or 0)
@@ -391,12 +398,13 @@ local function cleanUpRound()
 	DevMode.clearDummies()
 	BossAbilities.clearMinions() -- the Summoner's minions
 	-- Round features: nothing they made or changed outlives the round.
-	Revive.clear()
-	LastHuman.clear()
-	Buffs.clearAll()
-	Hazards.clear()
-	SupplyDrops.clear()
-	RoundStats.clear()
+	-- Each in a pcall: a problem in one must never stop the round loop.
+	for name, clear in { Revive = Revive.clear, LastHuman = LastHuman.clear, Buffs = Buffs.clearAll, Hazards = Hazards.clear, SupplyDrops = SupplyDrops.clear, RoundStats = RoundStats.clear } do
+		local ok, err = pcall(clear)
+		if not ok then
+			warn(`{name} clean-up failed:`, err)
+		end
+	end
 	for _, player in Players:GetPlayers() do
 		-- People already waiting in the lobby can stay where they are.
 		if player.Team ~= LobbyTeam or not Combat.aliveCharacter(player) then
