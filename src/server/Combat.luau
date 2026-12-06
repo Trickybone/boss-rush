@@ -10,6 +10,7 @@ local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Effects = require(script.Parent.Effects)
 local DevMode = require(script.Parent.DevMode)
+local CosmeticEffects = require(script.Parent.CosmeticEffects)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local Combat = {}
@@ -174,6 +175,11 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	if killed and not isMinion and not isDecoy then
 		stats.Kills += 1
 		Remotes.KillFeed:FireAllClients(attacker.DisplayName, victimName, attacker == Combat.bossPlayer)
+		-- The attacker's kill effect (looks only), where the victim fell.
+		local victimRoot = model and model:FindFirstChild("HumanoidRootPart")
+		if victimRoot and victimRoot:IsA("BasePart") then
+			CosmeticEffects.killEffect(attacker, victimRoot.Position)
+		end
 	end
 
 	-- Hit marker and damage number for the attacker.
@@ -288,6 +294,16 @@ local function spreadDirection(direction: Vector3, degrees: number): Vector3
 	return (CFrame.lookAt(Vector3.zero, direction) * CFrame.Angles(0, 0, spin) * CFrame.Angles(tilt, 0, 0)).LookVector
 end
 
+-- A fighter's weapon skin (Cosmetics.luau), or nil. It only recolours
+-- shots. The boss's attacks and heal beams keep their own colours, so
+-- everyone can still tell what a shot is.
+local function shotSkin(player: Player, def): any?
+	if player == Combat.bossPlayer or def.Kind == "Heal" then
+		return nil
+	end
+	return CosmeticEffects.weaponSkin(player)
+end
+
 -- Instant rays from the head toward the aim point (Hitscan and Heal kinds).
 local function fireHitscan(player: Player, character: Model, def, target: Vector3)
 	local head = character:FindFirstChild("Head")
@@ -300,6 +316,7 @@ local function fireHitscan(player: Player, character: Model, def, target: Vector
 		return
 	end
 	local aim = offset.Unit
+	local skin = shotSkin(player, def)
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -320,7 +337,10 @@ local function fireHitscan(player: Player, character: Model, def, target: Vector
 
 		-- Tracer so everyone can see the shot.
 		local length = (hitPosition - origin).Magnitude
-		local tracer = Effects.part(def.TracerColor, 0.06)
+		local tracer = Effects.part(if skin then skin.Color else def.TracerColor, 0.06)
+		if skin then
+			tracer.Material = skin.Material
+		end
 		tracer.Size = Vector3.new(0.15, 0.15, length)
 		tracer.CFrame = CFrame.lookAt(origin, hitPosition) * CFrame.new(0, 0, -length / 2)
 		tracer.Parent = workspace
@@ -344,8 +364,13 @@ local function fireProjectile(player: Player, character: Model, root: BasePart, 
 		return
 	end
 	local direction = offset.Unit
+	local skin = shotSkin(player, def)
+	local color = if skin then skin.Color else def.Color
 
-	local ball = Effects.part(def.Color)
+	local ball = Effects.part(color)
+	if skin then
+		ball.Material = skin.Material
+	end
 	ball.Shape = Enum.PartType.Ball
 	ball.Size = Vector3.one * def.Size
 	ball.Position = origin
@@ -373,7 +398,7 @@ local function fireProjectile(player: Player, character: Model, root: BasePart, 
 			ball.Position = position
 		end
 		ball:Destroy()
-		Effects.burst(position, def.Radius, def.Color)
+		Effects.burst(position, def.Radius, color)
 		Effects.sound("Explosion", position)
 		Combat.blast(player, position, def.Radius, def.Damage, def.Knockback, 15)
 	end)

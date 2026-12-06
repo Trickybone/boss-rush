@@ -9,6 +9,7 @@ local Config = require(script.Parent.Config)
 local Weapons = require(script.Parent.Weapons)
 local Rarities = require(script.Parent.Rarities)
 local Gadgets = require(script.Parent.Gadgets)
+local Cosmetics = require(script.Parent.Cosmetics)
 
 local Rules = {}
 
@@ -20,6 +21,10 @@ export type Data = {
 	OwnedGadgets: { [string]: boolean }, -- gadget ids (Gadgets.luau)
 	EquippedGadget: string, -- "" = no gadget
 	Wins: number,
+	-- Cosmetics owned (ids from Cosmetics.luau) and the one equipped in
+	-- each slot (see Rules.cosmeticSlot).
+	Cosmetics: { [string]: boolean },
+	EquippedCosmetics: { [string]: string },
 }
 
 -- What Combat counts for each player during a round.
@@ -41,6 +46,8 @@ function Rules.defaultData(): Data
 		OwnedGadgets = {},
 		EquippedGadget = "",
 		Wins = 0,
+		Cosmetics = {},
+		EquippedCosmetics = {},
 	}
 end
 
@@ -76,6 +83,7 @@ function Rules.sanitize(raw: any): Data
 	if typeof(raw.Points) == "number" then
 		data.Points = math.max(0, math.floor(raw.Points))
 	end
+	Rules.sanitizeCosmetics(raw, data)
 	return data
 end
 
@@ -325,6 +333,71 @@ end
 -- it hasn't been used this round.
 function Rules.fakeDeathSaves(health: number, amount: number, ready: boolean): boolean
 	return ready and health > 0 and amount >= health
+end
+
+-- Cosmetics -----------------------------------------------------------------
+-- Looks bought in the shop's Cosmetics tab (data in Cosmetics.luau). They
+-- never change stats. Ids come from clients, so every check here treats
+-- them as untrusted.
+
+-- Which slot a cosmetic goes in: one per category, except boss skins,
+-- which get one slot per boss ("BossSkin:Brute").
+function Rules.cosmeticSlot(item: any): string
+	if item.Category == "BossSkin" then
+		return `BossSkin:{item.Boss}`
+	end
+	return item.Category
+end
+
+-- Fills `data` with the valid cosmetics in `raw` (saved data): drops
+-- removed or unknown ids, and equipped items that aren't owned or sit in
+-- the wrong slot.
+function Rules.sanitizeCosmetics(raw: any, data: Data)
+	if typeof(raw.Cosmetics) == "table" then
+		for id, owned in raw.Cosmetics do
+			if owned == true and typeof(id) == "string" and Cosmetics[id] then
+				data.Cosmetics[id] = true
+			end
+		end
+	end
+	if typeof(raw.EquippedCosmetics) == "table" then
+		for slot, id in raw.EquippedCosmetics do
+			if typeof(id) == "string" and data.Cosmetics[id] and Rules.cosmeticSlot(Cosmetics[id]) == slot then
+				data.EquippedCosmetics[slot] = id
+			end
+		end
+	end
+end
+
+-- Can this player buy the cosmetic? Returns true, or false and a message.
+function Rules.checkCosmeticPurchase(data: Data, id: unknown): (boolean, string?)
+	if typeof(id) ~= "string" or Cosmetics[id] == nil then
+		return false, "That item doesn't exist."
+	end
+	if data.Cosmetics[id] then
+		return false, "You already own that."
+	end
+	local price = Cosmetics[id].Price
+	if data.Points < price then
+		return false, `You need {price - data.Points} more points.`
+	end
+	return true, nil
+end
+
+-- Equips the cosmetic in its slot, or takes it off if it's already
+-- equipped there. `canUse` is true if the player owns it (or Studio
+-- unlocks everything). Returns true if anything changed.
+function Rules.toggleCosmetic(data: Data, id: unknown, canUse: boolean): boolean
+	if typeof(id) ~= "string" or Cosmetics[id] == nil or not canUse then
+		return false
+	end
+	local slot = Rules.cosmeticSlot(Cosmetics[id])
+	if data.EquippedCosmetics[slot] == id then
+		data.EquippedCosmetics[slot] = nil
+	else
+		data.EquippedCosmetics[slot] = id
+	end
+	return true
 end
 
 return Rules

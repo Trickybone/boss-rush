@@ -48,6 +48,8 @@ test("new players own and equip the starter weapon with 0 points", function()
 		OwnedGadgets = {},
 		EquippedGadget = "",
 		Wins = 0,
+		Cosmetics = {},
+		EquippedCosmetics = {},
 	})
 end)
 

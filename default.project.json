@@ -49,6 +49,12 @@
         },
         "BuyGadget": {
           "$className": "RemoteFunction"
+        },
+        "BuyCosmetic": {
+          "$className": "RemoteFunction"
+        },
+        "EquipCosmetic": {
+          "$className": "RemoteEvent"
         }
       },
       "ArenaVote": {

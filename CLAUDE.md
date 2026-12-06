@@ -20,9 +20,9 @@ time, and ask for a screenshot when unsure where something is in Studio's UI
 
 | Folder | Goes to | Contents |
 |---|---|---|
-| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `Gadgets` (Utility slot gadgets), `PlayerData` (DataStore, shop), `Lobby`, `MovementCheck` (light anti-cheat: teleports, leaving the arena), `DevMode` (dev tools, server-checked) |
+| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `Gadgets` (Utility slot gadgets), `PlayerData` (DataStore, weapon and cosmetics shop), `CosmeticEffects` (shows equipped cosmetics), `Lobby`, `MovementCheck` (light anti-cheat: teleports, leaving the arena), `DevMode` (dev tools, server-checked) |
 | `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `GadgetInput` (gadget button, G key, blind flash), `GadgetShop` (shop's Utility rows), `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel` |
-| `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Gadgets`, `Rarities`, `Sounds`, `Rules`, `Bosses/*` |
+| `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Gadgets`, `Rarities`, `Cosmetics`, `Sounds`, `Rules`, `Bosses/*` |
 | `src/character` | StarterCharacterScripts | disables health regen |
 
 Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
@@ -45,6 +45,7 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
    `ArenaVoting`, `ArenaId`, `ArenaName`), the `ReplicatedStorage.ArenaVote`
    folder (one IntValue of votes per arena) and on players (`Points`,
    `OwnedWeapons`, `EquippedWeapon`, `OwnedGadgets`, `EquippedGadget`,
+   `OwnedCosmetics`, `EquippedCosmetics`,
    `CD_<ability>`, `VotedArena`, `RoundDamage` (damage dealt this round,
    read by the spectator's "Top damage" button), and during a round
    `ActiveGadget`, `GadgetReadyAt`, `GadgetFuel`, `FakeDeathReady`,
@@ -56,6 +57,11 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
    - The boss is always picked at random (never the same player twice in a
      row when there's a choice). No boss volunteering or voting.
    - Weapons are bought with points earned in rounds. No random loot drops.
+   - Cosmetics (`src/shared/Cosmetics.luau`: weapon skins, trails, boss
+     skins, kill effects) are also bought with points and **never change
+     stats**: only colours, materials and sounds. A new one is a new entry
+     in that file (the tests check its fields); kill-effect sounds must be
+     names from `Sounds.luau` (licensed audio only).
 6. **Never run `rojo build` with the output `boss-rush.rbxl`.** It would erase
    the map. To check the project builds, use a temporary file:
    `rojo build -o "$TEMP/check.rbxl"`, then delete it.
@@ -94,6 +100,9 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
   - `tests/data.spec.luau` checks every weapon, rarity, boss and sound data
     file has the fields the scripts need (a new boss is checked automatically;
     ability Kinds are read from `BossAbilities.luau`).
+  - `tests/cosmetics.spec.luau` checks every cosmetic in `Cosmetics.luau`
+    (fields, no stat fields, known boss and sound) and the cosmetic rules
+    (saving, buying, equipping).
   - Tests can only load **pure** modules (no services, Instances or `task`).
     To test new logic, put it in a pure module like `Rules.luau` and have the
     game script call it. Add tests as `tests/<name>.spec.luau` (found
