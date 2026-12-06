@@ -46,6 +46,8 @@ test("new players own and equip the starter weapon with 0 points", function()
 		Owned = { [Config.StarterWeapon] = true },
 		Equipped = Config.StarterWeapon,
 		Wins = 0,
+		Cosmetics = {},
+		EquippedCosmetics = {},
 	})
 end)
 

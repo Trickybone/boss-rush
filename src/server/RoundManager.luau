@@ -20,6 +20,7 @@ local Config = require(Shared.Config)
 local Combat = require(script.Parent.Combat)
 local BossAbilities = require(script.Parent.BossAbilities)
 local PlayerData = require(script.Parent.PlayerData)
+local CosmeticEffects = require(script.Parent.CosmeticEffects)
 local Lobby = require(script.Parent.Lobby)
 local DevMode = require(script.Parent.DevMode)
 local ArenaVote = require(script.Parent.ArenaVote)
@@ -132,6 +133,8 @@ local function setUpBoss(player: Player, def, fighterCount: number): boolean
 	highlight.OutlineColor = def.Color
 	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 	highlight.Parent = character
+	-- The player's boss skin for this boss, if they bought one (looks only).
+	CosmeticEffects.applyBossSkin(player, character, ReplicatedStorage:GetAttribute("BossId"), highlight)
 
 	BossAbilities.reset(player, def)
 	local tool = Combat.makeTool(def.Attack.Name, def.Attack.Tip or "")
