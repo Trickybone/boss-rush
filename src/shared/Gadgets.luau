@@ -93,7 +93,7 @@ local Gadgets = {
 		Cooldown = 25,
 		Health = 80,
 		Lifetime = 8,
-		WalkSpeed = 14,
+		WalkSpeed = 18,
 	},
 	FakeDeath = {
 		DisplayName = "Fake Death",

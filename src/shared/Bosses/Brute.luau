@@ -11,10 +11,10 @@
 return {
 	DisplayName = "The Brute",
 	Description = "A hulking bruiser who crushes anyone who gets close.", -- one short line, shown in the round intro
-	Scale = 1.8, -- character size multiplier
+	Scale = 2.0, -- character size multiplier
 	BaseHealth = 400,
 	HealthPerPlayer = 300, -- added for each fighter in the round
-	WalkSpeed = 20,
+	WalkSpeed = 26,
 	Color = Color3.fromRGB(200, 40, 40), -- highlight and effect color
 	-- Boss mastery: titles unlocked by winning rounds as this boss
 	-- (shown on the profile panel). Wins = wins needed.
@@ -31,8 +31,8 @@ return {
 		Kind = "Melee",
 		Damage = 40,
 		Cooldown = 1.0,
-		Reach = 6, -- how far in front of the boss the hit sphere sits
-		Radius = 7, -- size of the hit sphere
+		Reach = 8, -- how far in front of the boss the hit sphere sits
+		Radius = 9, -- size of the hit sphere
 	},
 
 	Abilities = {
@@ -43,7 +43,7 @@ return {
 			Kind = "Slam",
 			Cooldown = 8,
 			WindUp = 0.6,
-			Radius = 16,
+			Radius = 24,
 			Damage = 30,
 			Knockback = 70,
 			Lift = 45,
@@ -55,9 +55,9 @@ return {
 			Kind = "Charge",
 			Cooldown = 10,
 			WindUp = 0.35,
-			BusyTime = 0.95, -- wind-up + dash
+			BusyTime = 1.2, -- wind-up + dash
 			Speed = 90,
-			Duration = 0.6,
+			Duration = 0.85, -- 90 x 0.85 = about 76 studs
 			Width = 8,
 			Damage = 35,
 			Knockback = 80,
@@ -70,9 +70,9 @@ return {
 			Kind = "Leap",
 			Cooldown = 14,
 			BusyTime = 0.9,
-			Range = 70,
+			Range = 105,
 			AirTime = 0.9,
-			Radius = 14,
+			Radius = 18,
 			Damage = 45,
 			Knockback = 60,
 			Lift = 40,

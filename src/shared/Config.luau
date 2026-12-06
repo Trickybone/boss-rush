@@ -16,10 +16,11 @@ local Config = {
 	-- parts named "Lobby", "Boss" and "Players".
 	SpawnFallbacks = {
 		Lobby = Vector3.new(0, 0, 0),
-		Boss = Vector3.new(0, 0, 80),
-		Players = Vector3.new(0, 0, -80),
+		Boss = Vector3.new(0, 0, 115),
+		Players = Vector3.new(0, 0, -115),
 	},
-	PlayerSpawnSpread = 20, -- fighters spawn in a square this many studs wide
+	PlayerSpawnSpread = 30, -- fighters spawn in a square this many studs wide
+	FighterWalkSpeed = 20, -- normal fighter speed (set in the map's StarterPlayer); only used as a fallback by scripts
 
 	-- Round start: everyone is frozen for a short countdown, then fighters
 	-- get a force field so they can't be hit the instant the fight starts.
@@ -86,8 +87,8 @@ local Config = {
 		-- Supply drops: the first lands SupplyFirst seconds into the fight,
 		-- then one every SupplyInterval seconds. Unclaimed crates vanish
 		-- after SupplyLifetime seconds. Contents are in Shared/SupplyDrops.
-		SupplyFirst = 60,
-		SupplyInterval = 90,
+		SupplyFirst = 45,
+		SupplyInterval = 70,
 		SupplyFallTime = 3,
 		SupplyLifetime = 30,
 		SupplyPickupDistance = 7,

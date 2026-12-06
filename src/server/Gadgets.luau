@@ -228,7 +228,7 @@ function handlers.Jump(ctx, def)
 	state.fuel = left
 	publishFuel(ctx.player, state, now)
 	local sideways = flat(ctx.root.AssemblyLinearVelocity)
-	local maxSideways = math.max(ctx.humanoid.WalkSpeed, 16) * 1.25
+	local maxSideways = math.max(ctx.humanoid.WalkSpeed, Config.FighterWalkSpeed) * 1.25
 	if sideways.Magnitude > maxSideways then
 		sideways = sideways.Unit * maxSideways
 	end

@@ -5,10 +5,10 @@
 return {
 	DisplayName = "The Summoner",
 	Description = "Raises an army of minions to hunt you down.",
-	Scale = 1.4,
+	Scale = 1.6,
 	BaseHealth = 320,
 	HealthPerPlayer = 240,
-	WalkSpeed = 18,
+	WalkSpeed = 23,
 	Color = Color3.fromRGB(60, 200, 120),
 	-- Boss mastery: titles unlocked by winning rounds as this boss
 	-- (shown on the profile panel). Wins = wins needed.
@@ -25,8 +25,8 @@ return {
 		Damage = 16,
 		Cooldown = 0.7,
 		Speed = 100, -- studs per second
-		Range = 200,
-		Radius = 4, -- explosion size
+		Range = 280,
+		Radius = 5, -- explosion size
 		Size = 2, -- ball size
 		Knockback = 15,
 		Color = Color3.fromRGB(120, 255, 170),
@@ -45,7 +45,7 @@ return {
 			MaxAlive = 6, -- never more than this many at once
 			Spread = 8, -- how far from the boss they appear
 			Health = 60,
-			WalkSpeed = 17, -- a normal fighter walks at 16
+			WalkSpeed = 21, -- a normal fighter walks at 20
 			Damage = 10, -- per hit
 			AttackCooldown = 1.0, -- seconds between a minion's hits
 			AttackRange = 5, -- how close a minion must be to hit
@@ -56,7 +56,7 @@ return {
 			Description = "Teleport to your aim",
 			Kind = "Blink",
 			Cooldown = 8,
-			Range = 40,
+			Range = 56,
 		},
 		{
 			Name = "Repel",
@@ -66,7 +66,7 @@ return {
 			ImpactSound = "Nova",
 			Cooldown = 10,
 			WindUp = 0.6,
-			Radius = 12,
+			Radius = 16,
 			Damage = 25,
 			Knockback = 80,
 			Lift = 40,
