@@ -100,6 +100,9 @@ local entries: { Entry } = {
 	{ command = "DropSupply", label = function()
 		return "Drop a supply crate"
 	end },
+	{ command = "DropMythic", label = function()
+		return "Drop a Mythic crate (random)"
+	end },
 	{ command = "ToggleHazards", label = function()
 		return `All hazards in every arena: {onOff(attr("DevAllHazards"))}`
 	end },

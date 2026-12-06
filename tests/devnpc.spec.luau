@@ -99,3 +99,21 @@ test("the dummy's attack is in range where it stops walking", function()
 	local attack = { Kind = "Melee", Reach = d.Reach, Radius = d.Radius }
 	expect.truthy(Rules.npcInAttackRange(attack, Rules.npcStopDistance(attack, Config.Dev.NpcRangedStop)), "dummy can hit where it stops")
 end)
+
+testkit.group("dev Mythic crate")
+
+local Items = game.load("Shared/SupplyDrops")
+
+test("a random pick is always a Mythic weapon item", function()
+	for _, roll in { 0, 0.34, 0.67, 0.999 } do
+		local item = Rules.pickMythicItem(Items, nil, roll)
+		expect.truthy(item ~= nil and item.Weapon ~= nil, `roll {roll} must give a Mythic`)
+	end
+end)
+
+test("a named Mythic is found; other names and junk are refused", function()
+	expect.equal(Rules.pickMythicItem(Items, "Void Cannon", 0).Weapon, "Void Cannon")
+	expect.equal(Rules.pickMythicItem(Items, "Medkit", 0), nil)
+	expect.equal(Rules.pickMythicItem(Items, 5, 0), nil)
+	expect.equal(Rules.pickMythicItem(Items, {}, 0), nil)
+end)

@@ -147,12 +147,19 @@ local function makeCrate(position: Vector3, mythic: boolean): Part
 end
 
 -- Drops one crate near a random fighter. Returns false if nobody's there.
-function SupplyDrops.drop(): boolean
+-- Dev mode (DropMythic below) can force what's inside (`forcedItem`, an entry
+-- of Shared/SupplyDrops.luau) and who it lands near (`nearPlayer`, who must be
+-- a standing fighter); normal rounds pass neither.
+function SupplyDrops.drop(forcedItem: any?, nearPlayer: Player?): boolean
 	local fighters = standingFighters()
 	if #fighters == 0 then
 		return false
 	end
-	local _, _, root = Combat.aliveCharacter(fighters[math.random(1, #fighters)])
+	local target = if nearPlayer then (if table.find(fighters, nearPlayer) then nearPlayer else nil) else fighters[math.random(1, #fighters)]
+	if not target then
+		return false
+	end
+	local _, _, root = Combat.aliveCharacter(target)
 	if not root then
 		return false
 	end
@@ -167,7 +174,7 @@ function SupplyDrops.drop(): boolean
 	local resting = ground + Vector3.new(0, 2, 0)
 
 	-- What's inside is rolled now, so a Mythic crate can look special.
-	local item = Rules.pickWeighted(Items, math.random())
+	local item = forcedItem or Rules.pickWeighted(Items, math.random())
 	if not item then
 		return false
 	end
@@ -252,6 +259,18 @@ function SupplyDrops.start()
 	Players.PlayerRemoving:Connect(function(player)
 		boostToken[player] = nil
 	end)
+	-- Dev command: a Mythic crate near you, now. The optional argument names
+	-- a Mythic weapon; anything else (or nothing) = a random one.
+	DevMode.actions.DropMythic = function(player, weaponName)
+		if not Combat.enabled then
+			return "Only during a fight."
+		end
+		local item = Rules.pickMythicItem(Items, weaponName, math.random())
+		if not item then
+			return "No Mythic weapon with that name."
+		end
+		return if SupplyDrops.drop(item, player) then `Mythic crate dropped ({item.Name}).` else "You need to be a standing fighter."
+	end
 	DevMode.actions.DropSupply = function()
 		if not Combat.enabled then
 			return "Only during a fight."

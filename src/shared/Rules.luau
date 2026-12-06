@@ -658,6 +658,34 @@ function Rules.toggleCosmetic(data: Data, id: unknown, canUse: boolean): boolean
 	return true
 end
 
+-- Dev "Drop Mythic crate": which crate item to force. `items` is
+-- Shared/SupplyDrops.luau. `wanted` = a Mythic weapon's name, or nil for a
+-- random Mythic (using `roll`, 0 <= roll < 1). Anything else, or a name that
+-- isn't a Mythic item (e.g. "Medkit"), gives nil.
+function Rules.pickMythicItem(items: { any }, wanted: unknown, roll: number): any?
+	local mythics = {}
+	for _, item in items do
+		if item.Weapon ~= nil then
+			table.insert(mythics, item)
+		end
+	end
+	if #mythics == 0 then
+		return nil
+	end
+	if wanted == nil then
+		return mythics[math.clamp(math.floor(roll * #mythics) + 1, 1, #mythics)]
+	end
+	if typeof(wanted) ~= "string" then
+		return nil
+	end
+	for _, item in mythics do
+		if item.Name == wanted then
+			return item
+		end
+	end
+	return nil
+end
+
 -- Dev solo NPC opponent (src/server/DevNpc.luau) ---------------------------
 -- The AI's decisions are pure maths so the tests can check them.
 
