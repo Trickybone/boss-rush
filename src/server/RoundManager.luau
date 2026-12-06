@@ -25,6 +25,7 @@ local DevMode = require(script.Parent.DevMode)
 local ArenaVote = require(script.Parent.ArenaVote)
 local Arenas = require(script.Parent.Arenas)
 local MovementCheck = require(script.Parent.MovementCheck)
+local Gadgets = require(script.Parent.Gadgets)
 local Rules = require(Shared.Rules)
 local Weapons = require(Shared.Weapons)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -156,6 +157,7 @@ local function setUpFighter(player: Player)
 	if humanoid then
 		humanoid:EquipTool(tool)
 	end
+	Gadgets.setUp(player) -- the Utility slot gadget, with full fuel
 end
 
 local lastBoss: Player? = nil
@@ -383,6 +385,7 @@ local function cleanUpRound()
 	ReplicatedStorage:SetAttribute("BossLow", false)
 	DevMode.clearDummies()
 	BossAbilities.clearMinions() -- the Summoner's minions
+	Gadgets.clear() -- fighters' gadgets, decoys and shield walls
 	for _, player in Players:GetPlayers() do
 		-- People already waiting in the lobby can stay where they are.
 		if player.Team ~= LobbyTeam or not Combat.aliveCharacter(player) then

@@ -13,6 +13,7 @@ local Rarities = require(Shared:WaitForChild("Rarities"))
 local Rules = require(Shared:WaitForChild("Rules"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Responsive = require(script.Parent.Responsive)
+local GadgetShop = require(script.Parent.GadgetShop)
 
 local player = Players.LocalPlayer
 
@@ -128,7 +129,7 @@ function Loadout.start()
 		Size = UDim2.new(0.5, 0, 0, 30),
 		Font = Enum.Font.GothamBold,
 		TextSize = 22,
-		Text = "Weapon Shop",
+		Text = "Shop",
 	}).Parent = panel
 
 	local pointsLabel = text({
@@ -187,6 +188,12 @@ function Loadout.start()
 
 	local rows: { Row } = {}
 	local buying = false
+
+	-- The Utility section (gadgets), below the weapons. It updates itself.
+	GadgetShop.build(list, function(reply: string, success: boolean)
+		message.Text = reply
+		message.TextColor3 = if success then Color3.fromRGB(120, 230, 140) else Color3.fromRGB(255, 110, 110)
+	end)
 
 	local function refresh()
 		local owned = ownedSet()

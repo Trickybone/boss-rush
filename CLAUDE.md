@@ -20,9 +20,9 @@ time, and ask for a screenshot when unsure where something is in Studio's UI
 
 | Folder | Goes to | Contents |
 |---|---|---|
-| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `PlayerData` (DataStore, shop), `Lobby`, `MovementCheck` (light anti-cheat: teleports, leaving the arena), `DevMode` (dev tools, server-checked) |
-| `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel` |
-| `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Rarities`, `Sounds`, `Bosses/*` |
+| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `Gadgets` (Utility slot gadgets), `PlayerData` (DataStore, shop), `Lobby`, `MovementCheck` (light anti-cheat: teleports, leaving the arena), `DevMode` (dev tools, server-checked) |
+| `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `GadgetInput` (gadget button, G key, blind flash), `GadgetShop` (shop's Utility rows), `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel` |
+| `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Gadgets`, `Rarities`, `Sounds`, `Rules`, `Bosses/*` |
 | `src/character` | StarterCharacterScripts | disables health regen |
 
 Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
@@ -44,9 +44,13 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
    (`RoundState`, `TimeLeft`, `BossUserId`, `BossName`, `BossId`, `BossLow`,
    `ArenaVoting`, `ArenaId`, `ArenaName`), the `ReplicatedStorage.ArenaVote`
    folder (one IntValue of votes per arena) and on players (`Points`,
-   `OwnedWeapons`, `EquippedWeapon`, `CD_<ability>`, `VotedArena`,
-   `RoundDamage`: damage dealt this round, read by the spectator's "Top
-   damage" button).
+   `OwnedWeapons`, `EquippedWeapon`, `OwnedGadgets`, `EquippedGadget`,
+   `CD_<ability>`, `VotedArena`, `RoundDamage` (damage dealt this round,
+   read by the spectator's "Top damage" button), and during a round
+   `ActiveGadget`, `GadgetReadyAt`, `GadgetFuel`, `FakeDeathReady`,
+   `BlindedUntil`).
+   Other modules that need to catch a hit that would kill a player add a
+   function to `Combat.lethalHitHandlers` (Fake Death uses it).
    Keep these names stable; several scripts read them.
 5. **Design decisions the owner has made. Don't change these without asking:**
    - The boss is always picked at random (never the same player twice in a
@@ -130,6 +134,7 @@ name in Workspace, add it here.
 | `Arenas.StoneArena`, `Arenas.FrozenRuins` (Models) | The two arenas in the map today (DisplayNames "Stone Arena" and "Frozen Ruins"), in `Workspace.Arenas` until they're moved to `ServerStorage.Arenas`. Frozen Ruins sits at x=450, Stone Arena at the origin, the lobby at x=-220. Keep arenas ~250 studs from the lobby. | `Arenas` |
 | `LoadedArena` (Folder) | Made and destroyed by code: holds the clone of this round's arena. Don't put anything in the map with this name. | `Arenas` |
 | `PracticeTarget` (attribute) | Made by code on the lobby practice dummies. Combat lets only Lobby-team players hit a model with it, and never pays points for it. Don't put it on anything in the map. | `Lobby`, `Combat` |
+| `GadgetDecoys`, `GadgetWalls` (Folders) | Made and emptied by code: fighters' Decoys (models with `Decoy` and `DummyTeam = "Players"` attributes) and Shield Walls. Fighters' shots pass through `GadgetWalls`; the boss's shots hit them. Don't put anything in the map with these names. | `Gadgets`, `Combat`, `Effects`, `BossAbilities` |
 | `BossMinions` (Folder) | Made and emptied by code: the Summoner's minions. Don't put anything in the map with this name. | `BossAbilities`, `RoundManager` |
 
 ## Working alongside other sessions
