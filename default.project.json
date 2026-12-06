@@ -46,6 +46,27 @@
         },
         "Callout": {
           "$className": "RemoteEvent"
+        },
+        "SetTitle": {
+          "$className": "RemoteEvent"
+        },
+        "ProgressNotice": {
+          "$className": "RemoteEvent"
+        },
+        "UseGadget": {
+          "$className": "RemoteEvent"
+        },
+        "EquipGadget": {
+          "$className": "RemoteEvent"
+        },
+        "BuyGadget": {
+          "$className": "RemoteFunction"
+        },
+        "BuyCosmetic": {
+          "$className": "RemoteFunction"
+        },
+        "EquipCosmetic": {
+          "$className": "RemoteEvent"
         }
       },
       "ArenaVote": {

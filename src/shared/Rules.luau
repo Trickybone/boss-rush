@@ -8,6 +8,9 @@
 local Config = require(script.Parent.Config)
 local Weapons = require(script.Parent.Weapons)
 local Rarities = require(script.Parent.Rarities)
+local ProgressionRules = require(script.Parent.ProgressionRules)
+local Gadgets = require(script.Parent.Gadgets)
+local Cosmetics = require(script.Parent.Cosmetics)
 
 local Rules = {}
 
@@ -16,7 +19,16 @@ export type Data = {
 	Points: number,
 	Owned: { [string]: boolean },
 	Equipped: string,
+	OwnedGadgets: { [string]: boolean }, -- gadget ids (Gadgets.luau)
+	EquippedGadget: string, -- "" = no gadget
 	Wins: number,
+	-- EXP, skills, weapon bonuses, boss mastery, daily streak
+	-- (see ProgressionRules.luau).
+	Progress: ProgressionRules.Progress,
+	-- Cosmetics owned (ids from Cosmetics.luau) and the one equipped in
+	-- each slot (see Rules.cosmeticSlot).
+	Cosmetics: { [string]: boolean },
+	EquippedCosmetics: { [string]: string },
 }
 
 -- What Combat counts for each player during a round.
@@ -35,7 +47,12 @@ function Rules.defaultData(): Data
 		Points = 0,
 		Owned = { [Config.StarterWeapon] = true },
 		Equipped = Config.StarterWeapon,
+		OwnedGadgets = {},
+		EquippedGadget = "",
 		Wins = 0,
+		Progress = ProgressionRules.defaultProgress(),
+		Cosmetics = {},
+		EquippedCosmetics = {},
 	}
 end
 
@@ -55,12 +72,24 @@ function Rules.sanitize(raw: any): Data
 	if typeof(raw.Equipped) == "string" and data.Owned[raw.Equipped] then
 		data.Equipped = raw.Equipped
 	end
+	if typeof(raw.OwnedGadgets) == "table" then
+		for id, owned in raw.OwnedGadgets do
+			if owned == true and Gadgets[id] then
+				data.OwnedGadgets[id] = true
+			end
+		end
+	end
+	if typeof(raw.EquippedGadget) == "string" and data.OwnedGadgets[raw.EquippedGadget] then
+		data.EquippedGadget = raw.EquippedGadget
+	end
 	if typeof(raw.Wins) == "number" then
 		data.Wins = math.max(0, math.floor(raw.Wins))
 	end
 	if typeof(raw.Points) == "number" then
 		data.Points = math.max(0, math.floor(raw.Points))
 	end
+	data.Progress = ProgressionRules.sanitize(raw.Progress, data.Owned)
+	Rules.sanitizeCosmetics(raw, data)
 	return data
 end
 
@@ -74,6 +103,22 @@ function Rules.checkPurchase(data: Data, name: unknown): (boolean, string?)
 		return false, "You already own that."
 	end
 	local price = Rules.priceOf(Weapons[name])
+	if data.Points < price then
+		return false, `You need {price - data.Points} more points.`
+	end
+	return true, nil
+end
+
+-- Can this player buy the gadget? `id` comes from the client. Returns
+-- true, or false and a message for the player.
+function Rules.checkGadgetPurchase(data: Data, id: unknown): (boolean, string?)
+	if typeof(id) ~= "string" or Gadgets[id] == nil then
+		return false, "That gadget doesn't exist."
+	end
+	if data.OwnedGadgets[id] then
+		return false, "You already own that."
+	end
+	local price = Rules.priceOf(Gadgets[id])
 	if data.Points < price then
 		return false, `You need {price - data.Points} more points.`
 	end
@@ -129,6 +174,13 @@ function Rules.roundPoints(
 	return total, table.concat(parts, ", ")
 end
 
+-- Does a won round count as a win (Wins, boss mastery)? Not if the fight
+-- was shorter than Config.Points.MinRoundTime, so two accounts can't farm
+-- wins and mastery titles by resetting the moment a round starts.
+function Rules.countsAsWin(activeSeconds: number): boolean
+	return activeSeconds >= (Config.Points.MinRoundTime or 0)
+end
+
 -- Teams -------------------------------------------------------------------
 -- Only the two round teams fight. Anyone else (the "Lobby" team, or no
 -- team) can't hurt or be hurt, so nobody can farm kills on lobby players.
@@ -142,6 +194,13 @@ end
 -- DummyTeam attribute as their team.)
 function Rules.isEnemy(attackerTeam: string?, victimTeam: string?): boolean
 	return Rules.isRoundTeam(attackerTeam) and Rules.isRoundTeam(victimTeam) and attackerTeam ~= victimTeam
+end
+
+-- Can someone on `attackerTeam` hit a practice-range dummy in the lobby?
+-- Only lobby players: the range is for trying weapons between rounds, and
+-- its hits never count for points (Combat.damage skips stats for them).
+function Rules.canHitPracticeTarget(attackerTeam: string?): boolean
+	return attackerTeam == "Lobby"
 end
 
 -- Rate limit ---------------------------------------------------------------
@@ -430,6 +489,129 @@ function Rules.updateQueue(queue: { [any]: number }, fighters: { any }, boss: an
 		queue[fighter] = (queue[fighter] or 0) + perRound
 	end
 	queue[boss] = 0
+end
+
+-- Is it time for a new arena vote? `roundsPlayed` is how many rounds were
+-- fought on the current arena since it was picked (0 if none yet);
+-- `every` is Config.ArenaVoteEvery (a vote every that many rounds; bad
+-- values count as 1, a vote every round).
+function Rules.isVoteDue(roundsPlayed: number, every: unknown): boolean
+	local n = if typeof(every) == "number" and every == every then math.max(1, math.floor(every)) else 1
+	return roundsPlayed <= 0 or roundsPlayed >= n
+end
+
+-- Gadgets ----------------------------------------------------------------
+-- The maths behind the Utility slot (src/server/Gadgets.luau).
+
+-- Fuel after `elapsed` seconds of recharging at `regen` per second,
+-- never above `max`. Bad numbers (NaN, negative time) change nothing.
+function Rules.regenFuel(fuel: number, max: number, regen: number, elapsed: number): number
+	if not (elapsed > 0) or not (regen > 0) then
+		return math.clamp(fuel, 0, max)
+	end
+	return math.clamp(fuel + regen * elapsed, 0, max)
+end
+
+-- Spends `cost` fuel if there's enough. Returns whether it was spent and
+-- the fuel left.
+function Rules.spendFuel(fuel: number, cost: number): (boolean, number)
+	if fuel >= cost then
+		return true, fuel - cost
+	end
+	return false, fuel
+end
+
+-- A flat (sideways) unit direction from a client value, or nil if it's
+-- junk: not a Vector3, NaN, or (almost) straight up or down.
+function Rules.flatDirection(value: unknown): Vector3?
+	if not Rules.isPosition(value) then
+		return nil
+	end
+	local v = value :: Vector3
+	local flat = Vector3.new(v.X, 0, v.Z)
+	if flat.Magnitude < 0.01 then
+		return nil
+	end
+	return flat.Unit
+end
+
+-- Can the boss be blinded right now? Not while already blinded, and not
+-- during the immunity after a blind (so several Flash Cameras can't keep
+-- the boss blind for the whole round). Times are in seconds.
+function Rules.canBlind(now: number, blindedUntil: number, immuneUntil: number): boolean
+	return now >= blindedUntil and now >= immuneUntil
+end
+
+-- Does Fake Death save this player from a hit of `amount` damage?
+-- Only a hit that would kill (health drops to 0 or below), and only if
+-- it hasn't been used this round.
+function Rules.fakeDeathSaves(health: number, amount: number, ready: boolean): boolean
+	return ready and health > 0 and amount >= health
+end
+
+-- Cosmetics -----------------------------------------------------------------
+-- Looks bought in the shop's Cosmetics tab (data in Cosmetics.luau). They
+-- never change stats. Ids come from clients, so every check here treats
+-- them as untrusted.
+
+-- Which slot a cosmetic goes in: one per category, except boss skins,
+-- which get one slot per boss ("BossSkin:Brute").
+function Rules.cosmeticSlot(item: any): string
+	if item.Category == "BossSkin" then
+		return `BossSkin:{item.Boss}`
+	end
+	return item.Category
+end
+
+-- Fills `data` with the valid cosmetics in `raw` (saved data): drops
+-- removed or unknown ids, and equipped items that aren't owned or sit in
+-- the wrong slot.
+function Rules.sanitizeCosmetics(raw: any, data: Data)
+	if typeof(raw.Cosmetics) == "table" then
+		for id, owned in raw.Cosmetics do
+			if owned == true and typeof(id) == "string" and Cosmetics[id] then
+				data.Cosmetics[id] = true
+			end
+		end
+	end
+	if typeof(raw.EquippedCosmetics) == "table" then
+		for slot, id in raw.EquippedCosmetics do
+			if typeof(id) == "string" and data.Cosmetics[id] and Rules.cosmeticSlot(Cosmetics[id]) == slot then
+				data.EquippedCosmetics[slot] = id
+			end
+		end
+	end
+end
+
+-- Can this player buy the cosmetic? Returns true, or false and a message.
+function Rules.checkCosmeticPurchase(data: Data, id: unknown): (boolean, string?)
+	if typeof(id) ~= "string" or Cosmetics[id] == nil then
+		return false, "That item doesn't exist."
+	end
+	if data.Cosmetics[id] then
+		return false, "You already own that."
+	end
+	local price = Cosmetics[id].Price
+	if data.Points < price then
+		return false, `You need {price - data.Points} more points.`
+	end
+	return true, nil
+end
+
+-- Equips the cosmetic in its slot, or takes it off if it's already
+-- equipped there. `canUse` is true if the player owns it (or Studio
+-- unlocks everything). Returns true if anything changed.
+function Rules.toggleCosmetic(data: Data, id: unknown, canUse: boolean): boolean
+	if typeof(id) ~= "string" or Cosmetics[id] == nil or not canUse then
+		return false
+	end
+	local slot = Rules.cosmeticSlot(Cosmetics[id])
+	if data.EquippedCosmetics[slot] == id then
+		data.EquippedCosmetics[slot] = nil
+	else
+		data.EquippedCosmetics[slot] = id
+	end
+	return true
 end
 
 return Rules

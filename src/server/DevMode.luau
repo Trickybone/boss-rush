@@ -32,7 +32,7 @@ DevMode.flags = {
 }
 DevMode.bossType = "" -- boss module name, "" = random
 DevMode.bossUserId = 0 -- who plays the boss, 0 = random
-DevMode.arenaId = "" -- arena Model name in Workspace.Arenas, "" = players vote
+DevMode.arenaId = "" -- arena Model name (ServerStorage.Arenas or Workspace.Arenas), "" = players vote
 DevMode.startNow = false -- skip the rest of the intermission
 DevMode.endRequest = nil :: string? -- "PlayersWin" / "BossWins"
 DevMode.keepDummies = false -- respawn dead solo dummies
@@ -160,6 +160,26 @@ function commands.GivePoints(player)
 	return "+1000 points."
 end
 
+-- Progression testing.
+function commands.GiveExp(player)
+	return PlayerData.devAddExp(player, 500)
+end
+
+function commands.NextDay(player)
+	return PlayerData.devNextDay(player)
+end
+
+-- A boss win for the boss picked in "Next boss" (or a random one).
+function commands.AddBossWin(player)
+	local folder = Shared.Bosses
+	local bossId = DevMode.bossType
+	if bossId == "" then
+		local modules = folder:GetChildren()
+		bossId = modules[math.random(1, #modules)].Name
+	end
+	return PlayerData.devAddBossWin(player, bossId)
+end
+
 function commands.StartNow()
 	local state = ReplicatedStorage:GetAttribute("RoundState")
 	if state ~= "Waiting" and state ~= "Intermission" then
@@ -208,7 +228,7 @@ function commands.CycleArena()
 	DevMode.arenaId = ids[index % #ids + 1]
 	publish()
 	if #ids == 1 then
-		return "No valid arenas in Workspace.Arenas: rounds use Workspace.Spawns."
+		return "No valid arenas in ServerStorage.Arenas or Workspace.Arenas: rounds use Workspace.Spawns."
 	end
 	return `Next arena: {if DevMode.arenaId == "" then "Vote" else DevMode.arenaId}`
 end

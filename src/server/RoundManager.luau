@@ -21,10 +21,14 @@ local Config = require(Shared.Config)
 local Combat = require(script.Parent.Combat)
 local BossAbilities = require(script.Parent.BossAbilities)
 local PlayerData = require(script.Parent.PlayerData)
+local Skills = require(script.Parent.Skills)
+local CosmeticEffects = require(script.Parent.CosmeticEffects)
 local Lobby = require(script.Parent.Lobby)
 local DevMode = require(script.Parent.DevMode)
 local ArenaVote = require(script.Parent.ArenaVote)
+local Arenas = require(script.Parent.Arenas)
 local MovementCheck = require(script.Parent.MovementCheck)
+local Gadgets = require(script.Parent.Gadgets)
 -- Round features (each file explains itself).
 local Buffs = require(script.Parent.Buffs)
 local RoundStats = require(script.Parent.RoundStats)
@@ -33,6 +37,7 @@ local Revive = require(script.Parent.Revive)
 local Hazards = require(script.Parent.Hazards)
 local SupplyDrops = require(script.Parent.SupplyDrops)
 local Rules = require(Shared.Rules)
+local ProgressionRules = require(Shared.ProgressionRules)
 local Weapons = require(Shared.Weapons)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -77,9 +82,9 @@ local function announce(text: string)
 	Remotes.Announce:FireAllClients(text)
 end
 
--- The arena this round is fought in (from the vote), or nil when the map
--- has no Workspace.Arenas: then the Boss/Players parts in Workspace.Spawns
--- are used, as before arenas existed.
+-- The arena this round is fought in (from the vote): the live copy in
+-- Workspace (see Arenas.luau), or nil when the map has no arenas: then the
+-- Boss/Players parts in Workspace.Spawns are used, as before arenas existed.
 local currentArena: Model? = nil
 
 local function spawnPosition(kind: string): Vector3
@@ -113,7 +118,9 @@ end
 
 local function spawnInLobby(player: Player)
 	player.Team = LobbyTeam
-	spawnAt(player, "Lobby", Config.PlayerSpawnSpread)
+	if spawnAt(player, "Lobby", Config.PlayerSpawnSpread) then
+		Lobby.giveWeapon(player) -- for the practice range
+	end
 end
 
 local function setUpBoss(player: Player, def, fighterCount: number): boolean
@@ -133,6 +140,7 @@ local function setUpBoss(player: Player, def, fighterCount: number): boolean
 	humanoid.MaxHealth = maxHealth
 	humanoid.Health = maxHealth
 	humanoid.WalkSpeed = def.WalkSpeed
+	Skills.applyMoveSpeed(player, humanoid) -- Move Speed skill
 
 	local highlight = Instance.new("Highlight")
 	highlight.FillColor = def.Color
@@ -140,6 +148,8 @@ local function setUpBoss(player: Player, def, fighterCount: number): boolean
 	highlight.OutlineColor = def.Color
 	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 	highlight.Parent = character
+	-- The player's boss skin for this boss, if they bought one (looks only).
+	CosmeticEffects.applyBossSkin(player, character, ReplicatedStorage:GetAttribute("BossId"), highlight)
 
 	BossAbilities.reset(player, def)
 	local tool = Combat.makeTool(def.Attack.Name, def.Attack.Tip or "")
@@ -159,8 +169,10 @@ local function setUpFighter(player: Player)
 	tool.Parent = player.Backpack
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
+		Skills.applyMoveSpeed(player, humanoid) -- Move Speed skill
 		humanoid:EquipTool(tool)
 	end
+	Gadgets.setUp(player) -- the Utility slot gadget, with full fuel
 end
 
 local lastBoss: Player? = nil
@@ -255,7 +267,8 @@ local function runRound()
 	setTimeLeft(0) -- before "Starting", so clients don't beep for it
 	setState("Starting")
 	ReplicatedStorage:SetAttribute("BossLow", false)
-	Combat.stats = {}
+	Combat.resetStats()
+	PlayerData.startRound() -- new per-round skill use caps
 	Combat.bossPlayer = boss
 	Combat.bossDef = def
 	ReplicatedStorage:SetAttribute("BossUserId", boss.UserId)
@@ -383,7 +396,7 @@ local function runRound()
 
 	-- Wins, points and the stats screen, a moment after the result is announced.
 	task.wait(1.5)
-	RoundStats.finish(participants, boss, result, fightSeconds)
+	RoundStats.finish(participants, boss, chosen.id, result, fightSeconds)
 	task.wait(math.max(0, endScreenTime() - 1.5))
 end
 
@@ -397,6 +410,7 @@ local function cleanUpRound()
 	ReplicatedStorage:SetAttribute("BossLow", false)
 	DevMode.clearDummies()
 	BossAbilities.clearMinions() -- the Summoner's minions
+	Gadgets.clear() -- fighters' gadgets, decoys and shield walls
 	-- Round features: nothing they made or changed outlives the round.
 	-- Each in a pcall: a problem in one must never stop the round loop.
 	for name, clear in { Revive = Revive.clear, LastHuman = LastHuman.clear, Buffs = Buffs.clearAll, Hazards = Hazards.clear, SupplyDrops = SupplyDrops.clear, RoundStats = RoundStats.clear } do
@@ -470,6 +484,7 @@ local function loop()
 			if not voteOk then
 				warn("Arena vote failed:", arena)
 				arena = nil
+				Arenas.unload() -- in case it failed after loading the arena
 			end
 			currentArena = arena
 			MovementCheck.setArena(arena) -- the anti-cheat's arena bounds
@@ -478,6 +493,14 @@ local function loop()
 				warn("Round crashed:", err)
 			end
 			cleanUpRound()
+			currentArena = nil
+			MovementCheck.setArena(nil)
+			-- Remove the round's arena once everyone has had time to respawn
+			-- in the lobby, so nobody falls through the floor first. Only
+			-- this round's copy: Arenas.load also clears any leftover.
+			if arena then
+				task.delay(Config.LobbyRespawnTime, Arenas.unload, arena)
+			end
 		else
 			ArenaVote.cancel()
 		end

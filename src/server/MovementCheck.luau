@@ -30,13 +30,15 @@ type LastGood = { character: Model, pivot: CFrame, at: number }
 local lastGood: { [Player]: LastGood } = {}
 local outsideSince: { [Player]: number } = {}
 
--- The arena's box, worked out once per round (nil = no bounds check, e.g.
--- the map has no Workspace.Arenas and rounds use Workspace.Spawns).
+-- The arena's box, worked out once per round from the live arena in
+-- Workspace (nil = no bounds check, e.g. the map has no arenas and rounds
+-- use Workspace.Spawns).
 local boxCFrame: CFrame? = nil
 local boxSize: Vector3? = nil
 local floorY = 0 -- top of the arena's highest Spawns part: the ceiling is measured from here
 
--- Called by the round manager when the round's arena is chosen.
+-- Called by the round manager when the round's arena is loaded (and with
+-- nil when the round ends).
 function MovementCheck.setArena(arena: Model?)
 	boxCFrame, boxSize = nil, nil
 	if not arena then

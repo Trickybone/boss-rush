@@ -9,6 +9,13 @@ return {
 	HealthPerPlayer = 220,
 	WalkSpeed = 18,
 	Color = Color3.fromRGB(140, 60, 220),
+	-- Boss mastery: titles unlocked by winning rounds as this boss
+	-- (shown on the profile panel). Wins = wins needed.
+	Mastery = {
+		{ Wins = 1, Title = "Spellslinger" },
+		{ Wins = 5, Title = "Hexmaster" },
+		{ Wins = 15, Title = "Archwarlock" },
+	},
 
 	Attack = {
 		Name = "Fireball",

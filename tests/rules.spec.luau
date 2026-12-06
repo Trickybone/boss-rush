@@ -12,6 +12,7 @@ local Rules = game.load("Shared/Rules")
 local Config = game.load("Shared/Config")
 local Weapons = game.load("Shared/Weapons")
 local Rarities = game.load("Shared/Rarities")
+local ProgressionRules = game.load("Shared/ProgressionRules")
 
 -- A weapon that costs points (any non-starter weapon), for shop tests.
 local function pricyWeapon(): (string, number)
@@ -45,7 +46,12 @@ test("new players own and equip the starter weapon with 0 points", function()
 		Points = 0,
 		Owned = { [Config.StarterWeapon] = true },
 		Equipped = Config.StarterWeapon,
+		OwnedGadgets = {},
+		EquippedGadget = "",
 		Wins = 0,
+		Progress = ProgressionRules.defaultProgress(),
+		Cosmetics = {},
+		EquippedCosmetics = {},
 	})
 end)
 
@@ -288,4 +294,41 @@ end)
 test("one arena always wins; no arenas gives nil", function()
 	expect.equal(Rules.pickArena({}, { "Castle" }, (fixedRoll(1))), "Castle")
 	expect.equal(Rules.pickArena({ a = "Castle" }, {}, (fixedRoll(1))), nil)
+end)
+
+test("isVoteDue: votes every N rounds, and always when nothing was picked yet", function()
+	expect.equal(Rules.isVoteDue(0, 3), true)
+	expect.equal(Rules.isVoteDue(1, 3), false)
+	expect.equal(Rules.isVoteDue(2, 3), false)
+	expect.equal(Rules.isVoteDue(3, 3), true)
+	expect.equal(Rules.isVoteDue(1, 1), true)
+end)
+
+test("isVoteDue: bad ArenaVoteEvery values mean a vote every round", function()
+	expect.equal(Rules.isVoteDue(1, 0), true)
+	expect.equal(Rules.isVoteDue(1, -5), true)
+	expect.equal(Rules.isVoteDue(1, 0 / 0), true)
+	expect.equal(Rules.isVoteDue(1, "3"), true)
+	expect.equal(Rules.isVoteDue(1, nil), true)
+end)
+
+test("Config.ArenaVoteEvery is a whole number of at least 1", function()
+	expect.equal(typeof(Config.ArenaVoteEvery), "number")
+	expect.equal(Config.ArenaVoteEvery >= 1 and Config.ArenaVoteEvery % 1 == 0, true)
+end)
+
+testkit.group("practice range")
+
+test("only lobby players can hit practice dummies", function()
+	expect.equal(Rules.canHitPracticeTarget("Lobby"), true)
+	expect.equal(Rules.canHitPracticeTarget("Players"), false)
+	expect.equal(Rules.canHitPracticeTarget("Boss"), false)
+	expect.equal(Rules.canHitPracticeTarget(nil), false)
+end)
+
+test("lobby players still can't hurt anyone in or out of a round", function()
+	expect.equal(Rules.isEnemy("Lobby", "Players"), false)
+	expect.equal(Rules.isEnemy("Lobby", "Boss"), false)
+	expect.equal(Rules.isEnemy("Lobby", "Lobby"), false)
+	expect.equal(Rules.isEnemy("Players", "Lobby"), false)
 end)

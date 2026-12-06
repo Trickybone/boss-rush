@@ -140,3 +140,14 @@ end)
 test("a NaN position is out of bounds", function()
 	expect.falsy(inBounds(Vector3.new(0 / 0, 0, 0)))
 end)
+
+testkit.group("countsAsWin")
+
+test("a short fight doesn't count as a win", function()
+	local minimum = Config.Points.MinRoundTime or 0
+	expect.truthy(Rules.countsAsWin(minimum), "exactly the minimum")
+	expect.truthy(Rules.countsAsWin(minimum + 100), "a long fight")
+	if minimum > 0 then
+		expect.falsy(Rules.countsAsWin(minimum - 0.5), "too short")
+	end
+end)

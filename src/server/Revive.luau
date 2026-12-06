@@ -21,6 +21,7 @@ local Rules = require(Shared.Rules)
 local Combat = require(script.Parent.Combat)
 local Buffs = require(script.Parent.Buffs)
 local MovementCheck = require(script.Parent.MovementCheck)
+local CosmeticEffects = require(script.Parent.CosmeticEffects)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local Revive = {}
@@ -72,9 +73,12 @@ local function creditTakedown(victim: Player, humanoid: Humanoid)
 	end
 	stats.Kills += 1
 	stats.Damage += math.max(0, humanoid.Health - 1)
+	attacker:SetAttribute("RoundDamage", math.floor(stats.Damage)) -- damage meter, spectators
 	Remotes.KillFeed:FireAllClients(attacker.DisplayName, victim.DisplayName, attacker == Combat.bossPlayer)
 	local root = humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
+		-- The attacker's kill effect (looks only), same as a kill in Combat.
+		CosmeticEffects.killEffect(attacker, root.Position)
 		Remotes.HitConfirm:FireClient(attacker, root.Position + Vector3.new(0, 3, 0), math.ceil(humanoid.Health), true, false)
 	end
 end

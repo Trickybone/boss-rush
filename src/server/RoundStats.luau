@@ -6,8 +6,8 @@
 -- health go down (so every source counts: attacks, minions, hazards).
 --
 -- Shared with clients:
---   player attribute RoundDamage   damage dealt this round (for the meter),
---                                  updated twice a second
+--   player attribute RoundDamage   damage dealt this round (for the meter and
+--                                  spectators), set by Combat on every hit
 --   Remotes.RoundStats             fired to everyone when the round ends
 --                                  with one row per player (see finish)
 
@@ -18,13 +18,13 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Rules = require(Shared.Rules)
 local Combat = require(script.Parent.Combat)
 local PlayerData = require(script.Parent.PlayerData)
+local ProgressionRules = require(Shared.ProgressionRules)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local RoundStats = {}
 
 local taken: { [Player]: number } = {}
 local connections: { RBXScriptConnection } = {}
-local roundId = 0
 
 -- Counts how much health the character loses from now on.
 local function watch(player: Player)
@@ -47,30 +47,17 @@ end
 -- Called when the fight starts: everyone in it starts at zero.
 function RoundStats.begin(participants: { Player })
 	RoundStats.clear()
-	roundId += 1
-	local myRound = roundId
 	for _, player in participants do
 		player:SetAttribute("RoundDamage", 0)
 		watch(player)
 	end
-	-- Publish the damage meter twice a second (not on every hit).
-	task.spawn(function()
-		while roundId == myRound and Combat.enabled do
-			for player, stats in Combat.stats do
-				if player.Parent then
-					player:SetAttribute("RoundDamage", math.floor(stats.Damage))
-				end
-			end
-			task.wait(0.5)
-		end
-	end)
 end
 
 -- Called when the round ends: works out everyone's points (adding them),
 -- sends each player their own summary and everyone the stats table.
--- `result` is "PlayersWin", "BossWins" or "TimeUp".
-function RoundStats.finish(participants: { Player }, boss: Player, result: string, fightSeconds: number)
-	roundId += 1 -- stops the meter loop
+-- `result` is "PlayersWin", "BossWins" or "TimeUp"; `bossId` is the boss
+-- type's id (its module name in Shared.Bosses), for boss mastery.
+function RoundStats.finish(participants: { Player }, boss: Player, bossId: string, result: string, fightSeconds: number)
 	local present = {}
 	local entries = {}
 	for _, player in participants do
@@ -86,13 +73,20 @@ function RoundStats.finish(participants: { Player }, boss: Player, result: strin
 	for _, player in present do
 		local isBoss = player == boss
 		local won = if isBoss then not fightersWon else fightersWon
-		if won then
+		if won and Rules.countsAsWin(fightSeconds) then
 			PlayerData.addWin(player)
+			if isBoss then
+				PlayerData.addBossWin(player, bossId) -- boss mastery
+			end
 		end
 		local stats = Combat.stats[player]
 		-- The maths is in Shared/Rules.luau (tested in tests/rules.spec.luau).
 		local points, breakdown = Rules.roundPoints(stats, isBoss, won, fightSeconds, player == mvp)
 		PlayerData.addPoints(player, points)
+		-- EXP follows the points (Shared/Progression.luau).
+		PlayerData.addExp(player, ProgressionRules.expForPoints(points))
+		-- Someone who's been on since yesterday gets today's reward.
+		PlayerData.checkDaily(player)
 		Remotes.RoundSummary:FireClient(player, points, breakdown, won)
 		player:SetAttribute("RoundDamage", math.floor(if stats then stats.Damage else 0))
 		table.insert(rows, {

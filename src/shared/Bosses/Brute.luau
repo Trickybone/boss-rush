@@ -16,6 +16,13 @@ return {
 	HealthPerPlayer = 300, -- added for each fighter in the round
 	WalkSpeed = 20,
 	Color = Color3.fromRGB(200, 40, 40), -- highlight and effect color
+	-- Boss mastery: titles unlocked by winning rounds as this boss
+	-- (shown on the profile panel). Wins = wins needed.
+	Mastery = {
+		{ Wins = 1, Title = "Bruiser" },
+		{ Wins = 5, Title = "Wall Breaker" },
+		{ Wins = 15, Title = "Unstoppable" },
+	},
 
 	-- Main attack, used by clicking with the tool.
 	Attack = {

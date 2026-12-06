@@ -1,6 +1,6 @@
 -- Arena hazards: dangers that hurt fighters AND the boss.
 --
--- Turn them on for an arena by giving its Model (in Workspace.Arenas) a
+-- Turn them on for an arena by giving its Model (in ServerStorage.Arenas) a
 -- string attribute "Hazards" listing hazard names, separated by commas:
 --   Hazards = "LavaVent"            or   "Icicles, LavaVent"
 -- Arenas without the attribute have no hazards.
