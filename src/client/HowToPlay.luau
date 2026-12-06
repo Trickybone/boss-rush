@@ -13,7 +13,8 @@ local HowToPlay = {}
 -- Shared look for the small round buttons on the left (also used by
 -- Settings.luau, so the two buttons match).
 -- `offsetY` places it on computers; `touchRow` on phones and tablets (see
--- Responsive.leftRow).
+-- Responsive.leftRow). With `rightCorner` both are ignored: the button goes
+-- to the right side instead (see below).
 function HowToPlay.sideButton(
 	gui: ScreenGui,
 	text: string,
@@ -26,10 +27,10 @@ function HowToPlay.sideButton(
 	Responsive.onInputChanged(function(touch)
 		if rightCorner then
 			-- Right edge. Computers: bottom-right, above the gadget button.
-			-- Phones: under the DEV tab at the top, clear of the jump,
-			-- sprint and ability buttons at the bottom.
+			-- Phones: top-right, left of the DEV tab (clear of the kill feed and the
+			-- jump, sprint and ability buttons at the bottom).
 			button.AnchorPoint = Vector2.new(1, if touch then 0 else 1)
-			button.Position = if touch then UDim2.new(1, -12, 0, 56) else UDim2.new(1, -16, 1, -90)
+			button.Position = if touch then UDim2.new(1, -68, 0, 4) else UDim2.new(1, -16, 1, -90)
 		elseif touch then
 			button.AnchorPoint, button.Position = Responsive.leftRow(touchRow, 12)
 		else

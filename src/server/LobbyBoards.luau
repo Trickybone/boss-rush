@@ -167,8 +167,6 @@ function LobbyBoards.start(model: Instance)
 	if timer and timer:IsA("BasePart") then
 		setupTimer(timer)
 	end
-		end
-	end)
 end
 
 return LobbyBoards
