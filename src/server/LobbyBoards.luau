@@ -124,6 +124,7 @@ function LobbyBoards.furnish(model: Instance, folder: Instance, center: Vector3,
 			Position = anchor + Vector3.new(0, (height - 7) / 2, 0),
 			Material = Enum.Material.Metal,
 			Color = Color3.fromRGB(70, 60, 130),
+			CanCollide = false, -- may sit inside the fountain; players walk through it
 			Parent = folder,
 		})
 	end
