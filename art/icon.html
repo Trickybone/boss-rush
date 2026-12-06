@@ -7,193 +7,110 @@
 	// ===== Change the game's name here. It shrinks itself to fit. =====
 	const TITLE = "BOSS RUSH";
 </script>
+<script src="retro.js"></script>
 <style>
-	html, body { margin: 0; padding: 0; background: #12040f; overflow: hidden; }
+	html, body { margin: 0; padding: 0; overflow: hidden; background: #4aa8ee; }
 	svg { display: block; }
-	.title {
-		font-family: Impact, "Arial Black", sans-serif;
-		letter-spacing: 2px;
-		paint-order: stroke fill;
-		stroke-linejoin: round;
-	}
 </style>
 </head>
 <body>
 <svg id="art" width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
 	<defs>
-		<radialGradient id="bg" cx="50%" cy="48%" r="70%">
-			<stop offset="0" stop-color="#b3202a"/>
-			<stop offset="0.35" stop-color="#6a0f2c"/>
-			<stop offset="0.75" stop-color="#2a0732"/>
-			<stop offset="1" stop-color="#0d0214"/>
+		<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#3f9ff0"/>
+			<stop offset="1" stop-color="#bfe6ff"/>
+		</linearGradient>
+		<linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0" stop-color="#e6dbe6"/>
+			<stop offset="1" stop-color="#f6eef2"/>
+		</linearGradient>
+		<radialGradient id="treeGrad" cx="35%" cy="30%" r="75%">
+			<stop offset="0" stop-color="#9af07a"/>
+			<stop offset="0.55" stop-color="#3fbf45"/>
+			<stop offset="1" stop-color="#22862c"/>
 		</radialGradient>
-		<radialGradient id="backGlow" cx="50%" cy="50%" r="50%">
-			<stop offset="0" stop-color="#ff8a2a" stop-opacity="0.75"/>
-			<stop offset="0.5" stop-color="#ff3a2a" stop-opacity="0.25"/>
-			<stop offset="1" stop-color="#ff3a2a" stop-opacity="0"/>
-		</radialGradient>
-		<radialGradient id="groundGrad" cx="50%" cy="40%" r="60%">
-			<stop offset="0" stop-color="#5a1420"/>
-			<stop offset="1" stop-color="#1a0614" stop-opacity="0"/>
+		<radialGradient id="crater" cx="50%" cy="50%" r="50%">
+			<stop offset="0" stop-color="#6e6578"/>
+			<stop offset="1" stop-color="#9d94a8"/>
 		</radialGradient>
 		<linearGradient id="titleFill" x1="0" y1="0" x2="0" y2="1">
-			<stop offset="0" stop-color="#fff6a0"/>
-			<stop offset="0.45" stop-color="#ffc21a"/>
-			<stop offset="1" stop-color="#ff5a12"/>
+			<stop offset="0" stop-color="#ffd0f0"/>
+			<stop offset="0.5" stop-color="#ff5fbf"/>
+			<stop offset="1" stop-color="#e0157a"/>
 		</linearGradient>
-		<filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+		<filter id="eyeGlow" x="-50%" y="-50%" width="200%" height="200%">
+			<feGaussianBlur stdDeviation="2.5" result="b"/>
+			<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+		</filter>
+		<filter id="softGlow" x="-100%" y="-100%" width="300%" height="300%">
+			<feGaussianBlur stdDeviation="3" result="b"/>
+			<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+		</filter>
+		<filter id="ringGlow" x="-20%" y="-50%" width="140%" height="200%">
 			<feGaussianBlur stdDeviation="4" result="b"/>
-			<feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+			<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
 		</filter>
-		<filter id="softGlow" x="-50%" y="-50%" width="200%" height="200%">
-			<feGaussianBlur stdDeviation="9"/>
-		</filter>
-		<filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
-			<feDropShadow dx="0" dy="5" stdDeviation="3" flood-color="#000" flood-opacity="0.6"/>
-		</filter>
-
-		<!-- A tiny blue blocky player holding a blaster, facing right. About 34 x 40. -->
-		<symbol id="player" overflow="visible">
-			<g stroke="#08112e" stroke-width="1.6" stroke-linejoin="round">
-				<rect x="5" y="26" width="6" height="14" fill="#1d4fbf"/>
-				<rect x="13" y="26" width="6" height="14" fill="#1d4fbf"/>
-				<rect x="3" y="12" width="18" height="15" fill="#2f7bff"/>
-				<rect x="6" y="0" width="12" height="12" fill="#9cd0ff"/>
-				<rect x="14" y="14" width="13" height="5" fill="#2f7bff"/>
-				<rect x="25" y="12" width="9" height="4" fill="#2a2f3a"/>
-			</g>
-		</symbol>
 	</defs>
-
-	<!-- Background -->
-	<rect width="512" height="512" fill="url(#bg)"/>
-	<g id="sparks"></g>
-	<circle cx="256" cy="190" r="190" fill="url(#backGlow)"/>
-
-	<!-- Ground -->
-	<ellipse cx="256" cy="345" rx="300" ry="80" fill="url(#groundGrad)"/>
-
-	<!-- Ground cracks, glowing -->
-	<g stroke="#ffb22e" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)">
-		<polyline points="256,334 214,344 186,340 150,352"/>
-		<polyline points="256,334 296,346 330,340 364,354"/>
-		<polyline points="256,334 244,352 232,360 222,374"/>
-		<polyline points="256,334 274,354 290,362"/>
-		<polyline points="256,334 228,328 196,330"/>
-		<polyline points="256,334 292,328 318,330"/>
-	</g>
-
-	<!-- Shockwave rings -->
-	<ellipse cx="256" cy="336" rx="205" ry="40" fill="none" stroke="#ff6a1a" stroke-width="5" opacity="0.55" filter="url(#glow)"/>
-	<ellipse cx="256" cy="336" rx="150" ry="28" fill="none" stroke="#ffa21f" stroke-width="8" filter="url(#glow)"/>
-	<ellipse cx="256" cy="336" rx="150" ry="28" fill="none" stroke="#fff1a8" stroke-width="2.5"/>
-
-	<!-- THE BRUTE: feet on the ground at y=330, centred on x=256 -->
-	<g id="brute" filter="url(#shadow)" stroke="#2a0610" stroke-width="5" stroke-linejoin="round">
-		<!-- arms raised straight up, fists overhead -->
-		<rect x="150" y="66" width="52" height="96" rx="5" fill="#a81c24"/>
-		<rect x="310" y="66" width="52" height="96" rx="5" fill="#86141e"/>
-		<line x1="152" y1="112" x2="200" y2="112" stroke-width="3"/>
-		<line x1="312" y1="112" x2="360" y2="112" stroke-width="3"/>
-		<rect x="140" y="14" width="72" height="62" rx="8" fill="#d42c2c"/>
-		<rect x="300" y="14" width="72" height="62" rx="8" fill="#b3202a"/>
-		<g stroke-width="3">
-			<line x1="158" y1="14" x2="158" y2="34"/><line x1="176" y1="14" x2="176" y2="34"/><line x1="194" y1="14" x2="194" y2="34"/>
-			<line x1="318" y1="14" x2="318" y2="34"/><line x1="336" y1="14" x2="336" y2="34"/><line x1="354" y1="14" x2="354" y2="34"/>
-		</g>
-		<!-- legs -->
-		<rect x="196" y="252" width="50" height="70" fill="#a81c24"/>
-		<rect x="266" y="252" width="50" height="70" fill="#8e1620"/>
-		<rect x="190" y="314" width="60" height="18" rx="3" fill="#3a0c16"/>
-		<rect x="262" y="314" width="60" height="18" rx="3" fill="#3a0c16"/>
-		<!-- torso -->
-		<rect x="168" y="146" width="176" height="114" rx="8" fill="#d42c2c"/>
-		<rect x="258" y="149" width="83" height="108" fill="#b3202a" stroke="none"/>
-		<g stroke="#7a0f18" stroke-width="3" fill="none">
-			<path d="M200 178 H250 M262 178 H312"/>
-			<path d="M256 190 V240"/>
-		</g>
-		<!-- shoulder blocks -->
-		<rect x="148" y="140" width="56" height="50" rx="6" fill="#e0373a"/>
-		<rect x="308" y="140" width="56" height="50" rx="6" fill="#b3202a"/>
-		<!-- belt -->
-		<rect x="166" y="242" width="180" height="20" rx="3" fill="#2e0a14"/>
-		<rect x="242" y="242" width="28" height="20" rx="2" fill="#ffc21a" stroke-width="3"/>
-		<!-- head -->
-		<rect x="214" y="92" width="84" height="74" rx="7" fill="#e0373a"/>
-		<rect x="258" y="95" width="37" height="68" fill="#c22a2e" stroke="none"/>
-		<!-- horns -->
-		<polygon points="218,100 238,96 208,64" fill="#f3e2bf" stroke-width="4"/>
-		<polygon points="294,100 274,96 304,64" fill="#e3cfa6" stroke-width="4"/>
-		<!-- angry brows -->
-		<polygon points="226,112 252,120 252,127 226,120" fill="#2a0610" stroke="none"/>
-		<polygon points="286,112 260,120 260,127 286,120" fill="#2a0610" stroke="none"/>
-		<!-- glowing eyes -->
-		<g filter="url(#glow)" stroke="none">
-			<rect x="230" y="125" width="20" height="11" fill="#ffe94a"/>
-			<rect x="262" y="125" width="20" height="11" fill="#ffe94a"/>
-		</g>
-		<!-- mouth with teeth -->
-		<rect x="234" y="146" width="44" height="11" rx="2" fill="#2a0610" stroke-width="2"/>
-		<g fill="#f3e2bf" stroke="none">
-			<rect x="238" y="147" width="6" height="5"/>
-			<rect x="253" y="147" width="6" height="5"/>
-			<rect x="268" y="147" width="6" height="5"/>
-		</g>
-	</g>
-
-	<!-- Debris flying up from the slam -->
-	<g fill="#3a0c16" stroke="#ff9a2a" stroke-width="1.5">
-		<rect x="140" y="300" width="12" height="12" transform="rotate(20 146 306)"/>
-		<rect x="360" y="296" width="14" height="14" transform="rotate(-25 367 303)"/>
-		<rect x="120" y="270" width="8" height="8" transform="rotate(40 124 274)"/>
-		<rect x="390" y="266" width="9" height="9" transform="rotate(15 394 270)"/>
-	</g>
-
-	<!-- Tiny players around the boss's feet -->
-	<g id="players">
-		<use href="#player" transform="translate(88 318) scale(1.05)"/>
-		<use href="#player" transform="translate(130 340) scale(1.15)"/>
-		<use href="#player" transform="translate(424 318) scale(-1.05 1.05)"/>
-		<use href="#player" transform="translate(384 342) scale(-1.15 1.15)"/>
-	</g>
-
-	<!-- Title -->
-	<text id="title" class="title" x="256" y="472" text-anchor="middle" font-size="112"
-		fill="url(#titleFill)" stroke="#1a0410" stroke-width="16"></text>
+	<g id="scene"></g>
 </svg>
 
 <script>
-	// Put the title in and shrink it if it's wider than the space we have.
-	const MAX_TITLE_WIDTH = 452;
-	const title = document.getElementById("title");
-	title.textContent = TITLE;
-	const width = title.getBBox().width;
-	if (width > MAX_TITLE_WIDTH) {
-		const size = 112 * MAX_TITLE_WIDTH / width;
-		title.setAttribute("font-size", size);
-		title.setAttribute("stroke-width", 16 * size / 112);
+	const scene = document.getElementById("scene");
+
+	// Sky and clouds
+	el("rect", { width: 512, height: 512, fill: "url(#sky)" }, scene);
+	cloud(scene, 60, 50, 0.4);
+	cloud(scene, 455, 70, 0.36);
+
+	// Grass, horizon trees and the arena floor
+	el("rect", { y: 190, width: 512, height: 322, fill: "#79c95a" }, scene);
+	for (const [x, r] of [[30, 12], [72, 9], [440, 11], [486, 9]]) tree(scene, x, 202, r);
+	box(scene, 40, 196, 0, 432, 10, 10, "#e9b8cf");
+	el("polygon", { points: "40,206 472,206 640,512 -128,512", fill: "url(#floor)" }, scene);
+	const lines = el("g", { stroke: "#ddcfdc", "stroke-width": 1.5 }, scene);
+	for (let i = 0; i <= 8; i++) {
+		const t = i / 8;
+		el("line", { x1: 40 + 432 * t, y1: 206, x2: -128 + 768 * t, y2: 512 }, lines);
+	}
+	for (const y of [222, 248, 290, 350, 430]) {
+		const t = (y - 206) / 306;
+		el("line", { x1: 40 - 168 * t, y1: y, x2: 472 + 168 * t, y2: y }, lines);
 	}
 
-	// Scatter some sparks (fixed seed so the picture is the same every time).
-	let seed = 7;
-	function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
-	const sparks = document.getElementById("sparks");
-	for (let i = 0; i < 46; i++) {
-		const angle = rand() * Math.PI * 2;
-		const dist = 90 + rand() * 230;
-		const x = 256 + Math.cos(angle) * dist;
-		const y = 210 + Math.sin(angle) * dist * 0.85;
-		const s = 2 + rand() * 4;
-		const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-		r.setAttribute("x", x); r.setAttribute("y", y);
-		r.setAttribute("width", s); r.setAttribute("height", s);
-		r.setAttribute("fill", rand() < 0.5 ? "#ffb22e" : "#ff5a2a");
-		r.setAttribute("opacity", 0.4 + rand() * 0.6);
-		r.setAttribute("transform", `rotate(45 ${x + s / 2} ${y + s / 2})`);
-		r.setAttribute("filter", "url(#glow)");
-		sparks.appendChild(r);
+	// The slam: crater, cracks, shockwave
+	const FEET_X = 256, FEET_Y = 350;
+	el("ellipse", { cx: FEET_X, cy: FEET_Y, rx: 150, ry: 38, fill: "#c9c0d2", stroke: "#a79db3", "stroke-width": 2 }, scene);
+	el("ellipse", { cx: FEET_X, cy: FEET_Y, rx: 118, ry: 29, fill: "url(#crater)" }, scene);
+	const cracks = el("g", { stroke: "#ffae2e", "stroke-width": 3.5, fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round", filter: "url(#softGlow)" }, scene);
+	for (const pts of ["0,0 -45,7 -75,4 -110,12", "0,0 48,9 85,5 112,14", "0,0 -15,15 -35,24", "0,0 20,17 40,25"]) {
+		el("polyline", { points: pts, transform: `translate(${FEET_X} ${FEET_Y})` }, cracks);
 	}
+	el("ellipse", { cx: FEET_X, cy: FEET_Y, rx: 222, ry: 56, fill: "none", stroke: "#ff8a2a", "stroke-width": 5, opacity: 0.8, filter: "url(#ringGlow)" }, scene);
+	el("ellipse", { cx: FEET_X, cy: FEET_Y, rx: 222, ry: 56, fill: "none", stroke: "#fff3b0", "stroke-width": 2 }, scene);
+
+	// The Brute
+	const S = 0.9;
+	const bruteLayer = el("g", { transform: `translate(${FEET_X - 256 * S} ${FEET_Y - 330 * S}) scale(${S})` }, scene);
+	brute(bruteLayer);
+
+	// Players on both sides, firing at the boss's chest
+	const HIT = { x: 256, y: 232 };
+	const shots = el("g", {}, scene);
+	const people = el("g", {}, scene);
+	for (const [x, y, s, shirt, pants, flip] of [
+		[40, 372, 0.5, "#2f7bff", "#2a3f7a", false],
+		[92, 404, 0.58, "#3fbf55", "#3a3f4a", false],
+		[472, 372, 0.5, "#ff7a2a", "#3a3f4a", true],
+		[420, 404, 0.58, "#9b5cff", "#2a3f7a", true],
+	]) {
+		const tip = player(people, x, y, s, shirt, pants, aimAt(x, y, s, HIT.x, HIT.y, flip), flip);
+		tracer(shots, tip, HIT, 3.2 * s / 0.55);
+	}
+	burst(scene, HIT.x, HIT.y, 22, "#ffd23a").setAttribute("filter", "url(#softGlow)");
+	burst(scene, HIT.x, HIT.y, 12, "#fffbe0");
+
+	// Title
+	chunkyText(scene, TITLE, 256, 484, 96, "url(#titleFill)", 484, { spacing: -0.03 });
 </script>
 </body>
 </html>
