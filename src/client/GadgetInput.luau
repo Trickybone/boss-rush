@@ -190,6 +190,7 @@ function GadgetInput.start()
 	flash.ZIndex = 10
 	flash.Parent = gui
 	gui.IgnoreGuiInset = true -- the flash covers the top bar too
+	gui.DisplayOrder = 50 -- and every other screen
 	local flashTween: Tween? = nil
 	player:GetAttributeChangedSignal("BlindedUntil"):Connect(function()
 		local untilTime = player:GetAttribute("BlindedUntil")

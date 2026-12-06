@@ -78,6 +78,10 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
 
 ## Later
 
+- [ ] **Utility slot gadgets** (Code) [ready for review: claude/gadgets-9303a1]
+  Seven gadgets bought in the shop's Utility section and used with G: Medkit,
+  Blink Device, Jet Boots, Flash Camera, Decoy, Fake Death, Shield Wall.
+
 - [ ] **Global leaderboard** (Code): top wins across all servers (OrderedDataStore).
 - [ ] **Daily login reward** (Code): bonus points once per day.
 - [ ] **Cosmetics shop** (Code): boss skins / trails to spend points on once

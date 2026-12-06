@@ -42,6 +42,7 @@ type State = {
 	fuelAt: number, -- os.clock() time `fuel` was last brought up to date
 	fakeDeathReady: boolean,
 	healing: boolean, -- Medkit key held
+	healToken: number, -- which heal loop is the current one
 	busy: boolean, -- a handler that waits (Decoy) is still running
 	decoy: Model?,
 	wall: BasePart?,
@@ -137,8 +138,13 @@ function handlers.Heal(ctx, def)
 		return false -- already healing
 	end
 	state.healing = true
+	-- Each press gets its own number, so a loop from an earlier press (still
+	-- waiting out its tick after a quick release and re-press) stops instead
+	-- of healing alongside the new one.
+	state.healToken += 1
+	local token = state.healToken
 	task.spawn(function()
-		while state.healing do
+		while state.healing and state.healToken == token do
 			local character, humanoid, root = stillGoing(ctx.player, state)
 			if not (character and humanoid and root) then
 				break
@@ -182,17 +188,31 @@ function handlers.Heal(ctx, def)
 			end
 			task.wait(HEAL_TICK)
 		end
-		state.healing = false
+		if state.healToken == token then
+			state.healing = false
+		end
 	end)
 	return true
 end
 
--- Dash (Blink Device): a fast push along the ground. Excused by the
--- movement check, like the boss's Charge.
+-- Launches the player's own character (their device runs its physics,
+-- like Combat.push). `excuse` = seconds the movement check lets them move
+-- fast; 0 for launches that stay within normal walking distance.
+local function launch(player: Player, velocity: Vector3, hold: number, excuse: number)
+	Remotes.ApplyVelocity:FireClient(player, velocity, hold)
+	if excuse > 0 then
+		-- Kept short on purpose: while excused, a cheater could teleport.
+		local untilTime = os.clock() + excuse
+		Combat.movementExcusedUntil[player] = math.max(Combat.movementExcusedUntil[player] or 0, untilTime)
+	end
+end
+
+-- Dash (Blink Device): a fast push along the ground. The movement check
+-- excuses it only for the dash itself plus a little lag time.
 function handlers.Dash(ctx, def)
 	local direction = ctx.move or aimDirection(ctx)
 	Effects.burst(ctx.root.Position, 3, Color3.fromRGB(120, 220, 255))
-	Combat.push(ctx.humanoid, direction * def.Speed, def.Duration)
+	launch(ctx.player, direction * def.Speed, def.Duration, def.Duration + 0.6)
 	return true
 end
 
@@ -213,7 +233,9 @@ function handlers.Jump(ctx, def)
 		sideways = sideways.Unit * maxSideways
 	end
 	Effects.burst(ctx.root.Position - Vector3.new(0, 2.5, 0), 2.5, Color3.fromRGB(255, 160, 60))
-	Combat.push(ctx.humanoid, sideways + Vector3.new(0, def.Boost, 0), 0)
+	-- No movement-check excuse: the check only measures sideways movement,
+	-- and the sideways speed is capped below what it allows.
+	launch(ctx.player, sideways + Vector3.new(0, def.Boost, 0), 0, 0)
 	return true
 end
 
@@ -299,6 +321,22 @@ function handlers.Decoy(ctx, def)
 	end)
 	humanoid:MoveTo(start + direction * def.WalkSpeed * def.Lifetime)
 	state.decoy = model
+	-- Its Animate script can't run on a server-owned model, so play the
+	-- walk animation from here; otherwise it glides and gives itself away.
+	pcall(function()
+		local animate = model:FindFirstChild("Animate")
+		local walk = animate and animate:FindFirstChild("walk")
+		local animation = walk and walk:FindFirstChildOfClass("Animation")
+		local animator = humanoid:FindFirstChildOfClass("Animator")
+		if animation and animator then
+			local track = animator:LoadAnimation(animation)
+			track.Looped = true
+			track:Play()
+			humanoid.MoveToFinished:Connect(function()
+				track:Stop()
+			end)
+		end
+	end)
 
 	humanoid.Died:Connect(function()
 		Effects.burst(decoyRoot.Position, 4, Color3.fromRGB(200, 200, 200))
@@ -383,7 +421,8 @@ local function onLethalHit(victim: Player, humanoid: Humanoid, amount: number): 
 	end
 	task.delay(def.HideTime, function()
 		for part, transparency in faded do
-			if part.Parent then
+			-- Only parts still faded: something else may have changed them since.
+			if part.Parent and math.abs((part :: any).Transparency - 0.85) < 0.01 then -- (stored as a float: not exactly 0.85)
 				(part :: any).Transparency = transparency
 			end
 		end
@@ -407,7 +446,7 @@ local function onUseGadget(player: Player, action: unknown, aim: unknown, move: 
 		return
 	end
 	if action == "Stop" then
-		state.healing = false -- releasing the key is always allowed
+		state.healing = false -- releasing the key is always allowed (it only stops healing)
 		return
 	end
 	if action ~= "Start" or state.busy then
@@ -500,6 +539,7 @@ function Gadgets.setUp(player: Player)
 		fuelAt = now,
 		fakeDeathReady = def.Kind == "FakeDeath",
 		healing = false,
+		healToken = 0,
 		busy = false,
 	}
 	player:SetAttribute("ActiveGadget", id)

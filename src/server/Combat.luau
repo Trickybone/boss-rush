@@ -229,12 +229,17 @@ function Combat.heal(healer: Player, humanoid: Humanoid, amount: number): boolea
 end
 
 -- What a shot ignores: the shooter, and for fighters their own team's
--- Shield Walls (made by Gadgets.luau), which only stop the boss's shots.
+-- Shield Walls and Decoys (made by Gadgets.luau), which only stop the
+-- boss's shots.
 local function shotFilter(player: Player, character: Model): { Instance }
 	local filter: { Instance } = { character }
-	local walls = workspace:FindFirstChild("GadgetWalls")
-	if walls and player ~= Combat.bossPlayer then
-		table.insert(filter, walls)
+	if player ~= Combat.bossPlayer then
+		for _, name in { "GadgetWalls", "GadgetDecoys" } do
+			local folder = workspace:FindFirstChild(name)
+			if folder then
+				table.insert(filter, folder)
+			end
+		end
 	end
 	return filter
 end
