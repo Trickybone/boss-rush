@@ -101,7 +101,8 @@ function BossCostume.dress(character: Model, bossId: any, player: Player?)
 				waited += 0.1
 			end
 		end
-		if not character.Parent then
+		-- (The dev NPC isn't parented yet, so only check after a player wait.)
+		if player and not character.Parent then
 			return -- the boss left while we waited
 		end
 		stripAvatar(character, model)
