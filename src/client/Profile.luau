@@ -20,6 +20,7 @@ local ProgressionRules = require(Shared:WaitForChild("ProgressionRules"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Responsive = require(script.Parent.Responsive)
 local HowToPlay = require(script.Parent.HowToPlay)
+local MenuActions = require(script.Parent.MenuActions)
 
 local player = Players.LocalPlayer
 
@@ -343,6 +344,15 @@ function Profile.start()
 	end
 	openButton.Activated:Connect(toggle)
 	closeButton.Activated:Connect(toggle)
+	-- The lobby tiles and pads open it (Daily too: the daily streak is
+	-- shown in this screen; the reward itself is paid by the server).
+	local function show()
+		if not panel.Visible then
+			toggle()
+		end
+	end
+	MenuActions.register("Profile", show)
+	MenuActions.register("Daily", show)
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if not gameProcessed and input.KeyCode == Enum.KeyCode.P then
 			toggle()

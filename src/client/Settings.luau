@@ -16,6 +16,7 @@ local SoundPlayer = require(script.Parent.SoundPlayer)
 local HowToPlay = require(script.Parent.HowToPlay)
 local Animations = require(script.Parent.Animations)
 local Responsive = require(script.Parent.Responsive)
+local MenuActions = require(script.Parent.MenuActions)
 local Theme = require(script.Parent.UI.Theme)
 local Components = require(script.Parent.UI.Components)
 
@@ -184,6 +185,9 @@ function Settings.start()
 
 	openButton.Activated:Connect(function()
 		panel.frame.Visible = not panel.frame.Visible
+	end)
+	MenuActions.register("Settings", function()
+		panel.frame.Visible = true
 	end)
 end
 

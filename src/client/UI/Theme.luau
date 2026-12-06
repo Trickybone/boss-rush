@@ -66,7 +66,7 @@ Theme.Palettes = {
 	},
 }
 
-Theme.DEFAULT = "Navy"
+Theme.DEFAULT = "Bright" -- the owner chose the Bright look
 
 local currentName = Theme.DEFAULT
 

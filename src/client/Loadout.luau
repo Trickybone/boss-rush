@@ -18,6 +18,7 @@ local Cosmetics = require(Shared:WaitForChild("Cosmetics"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Responsive = require(script.Parent.Responsive)
 local GadgetShop = require(script.Parent.GadgetShop)
+local MenuActions = require(script.Parent.MenuActions)
 
 local player = Players.LocalPlayer
 
@@ -557,6 +558,34 @@ function Loadout.start()
 
 	openButton.Activated:Connect(toggle)
 	closeButton.Activated:Connect(toggle)
+
+	-- Opens the shop on a tab (the lobby tiles and pads use these). Opening
+	-- again while it's already open just switches tab; it never closes it.
+	local function openOn(cosmetics: boolean, scrollToGadgets: boolean)
+		if not panel.Visible then
+			toggle()
+		end
+		showTab(cosmetics)
+		if scrollToGadgets then
+			-- The Utility rows are the last ones in the weapons list; wait a
+			-- frame so the list has its size, then scroll to the end.
+			task.defer(function()
+				list.CanvasPosition = Vector2.new(0, list.AbsoluteCanvasSize.Y)
+			end)
+		else
+			list.CanvasPosition = Vector2.zero
+		end
+	end
+	MenuActions.register("Weapons", function()
+		openOn(false, false)
+	end)
+	MenuActions.register("Gadgets", function()
+		openOn(false, true)
+	end)
+	MenuActions.register("Cosmetics", function()
+		openOn(true, false)
+	end)
+
 	-- The shop stand in the lobby.
 	ProximityPromptService.PromptTriggered:Connect(function(prompt)
 		if prompt.Name == "ShopPrompt" and not panel.Visible then
