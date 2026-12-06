@@ -233,7 +233,7 @@ local function setFrozen(players: { Player }, frozen: boolean)
 				humanoid.JumpHeight = 0
 				humanoid.JumpPower = 0
 			else
-				humanoid.WalkSpeed = humanoid:GetAttribute("NormalWalkSpeed") or 16
+				humanoid.WalkSpeed = humanoid:GetAttribute("NormalWalkSpeed") or Config.FighterWalkSpeed
 				humanoid.JumpHeight = humanoid:GetAttribute("NormalJumpHeight") or 7.2
 				humanoid.JumpPower = humanoid:GetAttribute("NormalJumpPower") or 50
 			end

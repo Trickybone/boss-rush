@@ -18,7 +18,7 @@ return {
 	LavaVent = {
 		Kind = "Eruption",
 		Interval = 9,
-		Count = 2,
+		Count = 4,
 		Warning = 1.6,
 		Radius = 7,
 		Damage = 25,
@@ -31,7 +31,7 @@ return {
 	Icicles = {
 		Kind = "Falling",
 		Interval = 7,
-		Count = 3,
+		Count = 6,
 		Warning = 1.4,
 		Radius = 5,
 		Damage = 20,
