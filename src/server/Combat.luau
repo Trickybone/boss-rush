@@ -150,6 +150,12 @@ function Combat.makeWeaponTool(owner: Player, name: string, tip: string): Tool
 		child.Parent = tool
 	end
 	clone:Destroy()
+	local handle = tool:FindFirstChild("Handle")
+	if not (handle and handle:IsA("BasePart")) then
+		warn(`WeaponModels.{name}: the grip must be a direct part named Handle; using an invisible tool`)
+		tool:Destroy()
+		return Combat.makeTool(name, tip)
+	end
 	tool.RequiresHandle = true
 	tool.Grip = CFrame.identity
 	CosmeticEffects.skinTool(owner, tool)

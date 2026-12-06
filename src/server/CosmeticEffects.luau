@@ -97,6 +97,7 @@ local function watchPlayer(player: Player)
 		if shownTrail[player] ~= (item or false) then
 			applyTrail(player)
 		end
+		CosmeticEffects.reskinWeapons(player)
 	end)
 end
 
@@ -130,7 +131,7 @@ function CosmeticEffects.skinTool(player: Player, tool: Tool)
 end
 
 -- Re-skins every weapon the player holds (after equipping a skin in the shop).
-local function reskinWeapons(player: Player)
+function CosmeticEffects.reskinWeapons(player: Player)
 	for _, holder in { player.Character, player:FindFirstChildOfClass("Backpack") } do
 		if holder then
 			for _, child in holder:GetChildren() do
