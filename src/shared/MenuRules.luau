@@ -8,8 +8,8 @@ local MenuRules = {}
 -- `pad` is the part name in the Lobby model that opens the same screen
 -- (Settings has no pad).
 MenuRules.Tiles = {
-	{ id = "Weapons", label = "Weapons", pad = "Pad_Weapons" },
-	{ id = "Gadgets", label = "Gadgets", pad = "Pad_Gadgets" },
+	-- One Shop tile: weapons and gadgets (Utility rows) are in the same shop.
+	{ id = "Weapons", label = "Shop", pad = "Pad_Weapons" },
 	{ id = "Cosmetics", label = "Cosmetics", pad = "Pad_Cosmetics" },
 	{ id = "Profile", label = "Profile", pad = "Pad_Profile" },
 	{ id = "Daily", label = "Daily", pad = "Pad_Daily" },
@@ -94,6 +94,10 @@ end
 
 -- Pads: the screen a pad part name opens, or nil if it isn't a menu pad.
 function MenuRules.screenForPad(partName: string): string?
+	-- An old Pad_Gadgets in the map opens the merged shop (and scrolls to gadgets).
+	if partName == "Pad_Gadgets" then
+		return "Gadgets"
+	end
 	for _, tile in MenuRules.Tiles do
 		if tile.pad and tile.pad == partName then
 			return tile.id

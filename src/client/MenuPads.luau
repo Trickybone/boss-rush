@@ -1,4 +1,4 @@
--- Menu pads: glowing flat parts in the lobby (Pad_Weapons, Pad_Gadgets,
+-- Menu pads: glowing flat parts in the lobby (Pad_Weapons = the shop, Pad_Gadgets,
 -- Pad_Cosmetics, Pad_Profile, Pad_Daily). Stand on one and the matching
 -- screen opens, the same as clicking its tile. The owner places the parts
 -- in Studio; if there are none this does nothing. Nothing is sent to the
