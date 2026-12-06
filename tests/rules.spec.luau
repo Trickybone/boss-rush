@@ -296,27 +296,6 @@ test("one arena always wins; no arenas gives nil", function()
 	expect.equal(Rules.pickArena({ a = "Castle" }, {}, (fixedRoll(1))), nil)
 end)
 
-test("isVoteDue: votes every N rounds, and always when nothing was picked yet", function()
-	expect.equal(Rules.isVoteDue(0, 3), true)
-	expect.equal(Rules.isVoteDue(1, 3), false)
-	expect.equal(Rules.isVoteDue(2, 3), false)
-	expect.equal(Rules.isVoteDue(3, 3), true)
-	expect.equal(Rules.isVoteDue(1, 1), true)
-end)
-
-test("isVoteDue: bad ArenaVoteEvery values mean a vote every round", function()
-	expect.equal(Rules.isVoteDue(1, 0), true)
-	expect.equal(Rules.isVoteDue(1, -5), true)
-	expect.equal(Rules.isVoteDue(1, 0 / 0), true)
-	expect.equal(Rules.isVoteDue(1, "3"), true)
-	expect.equal(Rules.isVoteDue(1, nil), true)
-end)
-
-test("Config.ArenaVoteEvery is a whole number of at least 1", function()
-	expect.equal(typeof(Config.ArenaVoteEvery), "number")
-	expect.equal(Config.ArenaVoteEvery >= 1 and Config.ArenaVoteEvery % 1 == 0, true)
-end)
-
 testkit.group("practice range")
 
 test("only lobby players can hit practice dummies", function()

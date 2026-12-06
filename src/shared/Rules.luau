@@ -491,15 +491,6 @@ function Rules.updateQueue(queue: { [any]: number }, fighters: { any }, boss: an
 	queue[boss] = 0
 end
 
--- Is it time for a new arena vote? `roundsPlayed` is how many rounds were
--- fought on the current arena since it was picked (0 if none yet);
--- `every` is Config.ArenaVoteEvery (a vote every that many rounds; bad
--- values count as 1, a vote every round).
-function Rules.isVoteDue(roundsPlayed: number, every: unknown): boolean
-	local n = if typeof(every) == "number" and every == every then math.max(1, math.floor(every)) else 1
-	return roundsPlayed <= 0 or roundsPlayed >= n
-end
-
 -- Gadgets ----------------------------------------------------------------
 -- The maths behind the Utility slot (src/server/Gadgets.luau).
 

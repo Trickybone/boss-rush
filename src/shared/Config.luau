@@ -6,9 +6,6 @@ local Config = {
 
 	-- Seconds.
 	IntermissionTime = 15,
-	-- With 2+ arenas, players vote on the arena every this many rounds;
-	-- in between, the last arena is used again. 1 = a vote every round.
-	ArenaVoteEvery = 1,
 	RoundTime = 300, -- when time runs out, the boss wins
 	EndScreenTime = 6,
 	LobbyRespawnTime = 3,
