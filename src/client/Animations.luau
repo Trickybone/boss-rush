@@ -23,6 +23,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserGameSettings = UserSettings():GetService("UserGameSettings")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Data = require(Shared:WaitForChild("Animations"))
@@ -161,6 +162,9 @@ local function setupCharacter(character: Model, myGeneration: number)
 		waistMotor = upperTorso and upperTorso:FindFirstChild("Waist")
 	end
 	if cleaned or character.Parent == nil or myGeneration ~= generation then
+		for _, slot in slots do
+			slot.track:Destroy()
+		end
 		for _, animation in madeAnimations do
 			animation:Destroy()
 		end
@@ -198,8 +202,8 @@ local function setupCharacter(character: Model, myGeneration: number)
 		end)
 	)
 
-	-- State that changes every frame (plain numbers: nothing is allocated in
-	-- the frame function).
+	-- State that changes every frame (plain numbers; the frame function
+	-- creates no tables, only a few cheap CFrames).
 	local airTime = 0
 	local wasAirborne = false
 	local maxFallSpeed = 0
@@ -214,7 +218,7 @@ local function setupCharacter(character: Model, myGeneration: number)
 	local landX, landV = 0, 0
 	local yawTarget = 0 -- facing, radians
 
-	-- Reused every frame so nothing is allocated.
+	-- Reused every frame so no tables are created per frame.
 	local stanceInput = {
 		enabled = true,
 		roundActive = false,
@@ -299,7 +303,10 @@ local function setupCharacter(character: Model, myGeneration: number)
 		stanceInput.sprinting = sprinting
 		stanceInput.launched = launchAirborne or now < launchedUntil
 		stanceInput.freeState = free
+		-- Roblox's own shift-lock already faces the camera and manages
+		-- AutoRotate; stay out of its way.
 		local wantStance = Rules.stanceActive(stanceInput)
+			and UserGameSettings.RotationType ~= Enum.RotationType.CameraRelative
 
 		if wantStance and not inStance then
 			inStance = true
