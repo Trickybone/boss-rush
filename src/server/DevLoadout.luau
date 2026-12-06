@@ -11,6 +11,7 @@
 -- The panel shows which weapon is "equipped" by looking at the Tool you
 -- hold, so there is no extra state to keep in sync.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -30,22 +31,19 @@ local function onFightersSide(player: Player): boolean
 	return not (player.Team and player.Team.Name == "Boss")
 end
 
-function actions.GiveWeapon(player: Player, name: unknown): string
-	if not LoadoutRules.isValidId(WeaponDefs, name) then
-		return "Unknown weapon."
-	end
-	local weaponName = name :: string
+-- Gives one player a weapon. Returns (given, message).
+local function giveWeaponTo(player: Player, weaponName: string): (boolean, string)
 	local _, humanoid = Combat.aliveCharacter(player)
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	local character = player.Character
 	if not (humanoid and backpack and character) then
-		return "You need to be alive to get a weapon."
+		return false, "You need to be alive to get a weapon."
 	end
 	if not onFightersSide(player) then
-		return "The boss can't hold fighter weapons."
+		return false, "The boss can't hold fighter weapons."
 	end
 	if player:GetAttribute("Downed") then
-		return "You're downed: a teammate has to revive you."
+		return false, "You're downed: a teammate has to revive you."
 	end
 	-- Replace whatever fighter weapon you hold (same as the lobby does).
 	for _, holder in { character, backpack } do
@@ -59,42 +57,91 @@ function actions.GiveWeapon(player: Player, name: unknown): string
 	local tool = Combat.makeWeaponTool(player, weaponName, def.Description)
 	tool.Parent = backpack
 	humanoid:EquipTool(tool)
-	local note = if def.DropOnly then " (Mythic: this round only)" else ""
-	return `Equipped {weaponName}{note}. Not saved.`
+	return true, ""
 end
 
-function actions.GiveGadget(player: Player, id: unknown): string
+-- Gives one player a gadget. Returns (given, message).
+local function giveGadgetTo(player: Player, gadgetId: string): (boolean, string)
+	local _, humanoid = Combat.aliveCharacter(player)
+	if not humanoid then
+		return false, "You need to be alive to get a gadget."
+	end
+	if not onFightersSide(player) then
+		return false, "The boss never has a gadget."
+	end
+	if not Gadgets.devGive(player, gadgetId) then
+		return false, "Couldn't set the gadget up."
+	end
+	return true, ""
+end
+
+-- Who a request is for: just the dev ("Me") or every player in the server
+-- ("Everyone"). Returns nil + a message for a malformed target.
+local function targetsOf(dev: Player, arg: unknown): ({ Player }?, string?)
+	local target = LoadoutRules.parseTarget(arg)
+	if not target then
+		return nil, "Bad target."
+	end
+	if target == "Everyone" then
+		return Players:GetPlayers(), nil
+	end
+	return { dev }, nil
+end
+
+-- Runs `apply` for each target and builds the reply. One target: the
+-- plain message. Several: a count (players who can't get it, like the boss
+-- or someone who is dead, are skipped).
+local function applyToTargets(dev: Player, arg: unknown, apply: (Player) -> (boolean, string), done: string): string
+	local targets, problem = targetsOf(dev, arg)
+	if not targets then
+		return problem :: string
+	end
+	if #targets == 1 and targets[1] == dev then
+		local ok, message = apply(dev)
+		return if ok then done else message
+	end
+	local given = 0
+	for _, target in targets do
+		if (apply(target)) then
+			given += 1
+		end
+	end
+	return `{done} For {given} of {#targets} players (the boss and anyone dead are skipped).`
+end
+
+function actions.GiveWeapon(player: Player, arg: unknown): string
+	local id = LoadoutRules.requestId(arg)
+	if not LoadoutRules.isValidId(WeaponDefs, id) then
+		return "Unknown weapon."
+	end
+	local weaponName = id :: string
+	local note = if WeaponDefs[weaponName].DropOnly then " (Mythic: this round only)" else ""
+	return applyToTargets(player, arg, function(target)
+		return giveWeaponTo(target, weaponName)
+	end, `Equipped {weaponName}{note}. Not saved.`)
+end
+
+function actions.GiveGadget(player: Player, arg: unknown): string
+	local id = LoadoutRules.requestId(arg)
 	if not LoadoutRules.isValidId(GadgetDefs, id) then
 		return "Unknown gadget."
 	end
 	local gadgetId = id :: string
-	local _, humanoid = Combat.aliveCharacter(player)
-	if not humanoid then
-		return "You need to be alive to get a gadget."
-	end
-	if not onFightersSide(player) then
-		return "The boss never has a gadget."
-	end
-	if not Gadgets.devGive(player, gadgetId) then
-		return "Couldn't set the gadget up."
-	end
-	local inFight = player.Team and player.Team.Name == "Players"
-	local hint = if inFight then "" else " (usable once you're a fighter in a round)"
-	return `Gadget: {GadgetDefs[gadgetId].DisplayName}. Not saved.{hint}`
+	return applyToTargets(player, arg, function(target)
+		return giveGadgetTo(target, gadgetId)
+	end, `Gadget: {GadgetDefs[gadgetId].DisplayName}. Not saved. (Usable once a fighter is in a round.)`)
 end
 
-function actions.ResetGadgetCooldown(player: Player): string
-	if not Gadgets.devResetCooldown(player) then
-		return "You have no gadget this round."
-	end
-	return "Gadget cooldown reset."
+function actions.ResetGadgetCooldown(player: Player, arg: unknown): string
+	return applyToTargets(player, arg, function(target)
+		return Gadgets.devResetCooldown(target), "You have no gadget this round."
+	end, "Gadget cooldown reset.")
 end
 
-function actions.RefillGadgetFuel(player: Player): string
-	if not Gadgets.devRefillFuel(player) then
-		return "Your gadget has no fuel meter."
-	end
-	return "Gadget fuel refilled."
+function actions.RefillGadgetFuel(player: Player, arg: unknown): string
+	return applyToTargets(player, arg, function(target)
+		return Gadgets.devRefillFuel(target), "Your gadget has no fuel meter."
+	end, "Gadget fuel refilled.")
 end
 
 function DevLoadout.start()

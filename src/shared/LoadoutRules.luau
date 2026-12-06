@@ -40,6 +40,35 @@ function LoadoutRules.matches(query: unknown, label: string, id: string): boolea
 	return string.find(text, needle, 1, true) ~= nil
 end
 
+-- Who a loadout command is for. The panel sends { target = "Me" | "Everyone",
+-- id = <weapon or gadget name> }. Returns the target, or nil when the
+-- request is malformed (not a table, or a target that isn't one of the two
+-- words; a missing target means "Me"). The id is checked separately with
+-- isValidId.
+LoadoutRules.TARGETS = { "Me", "Everyone" }
+
+function LoadoutRules.parseTarget(arg: unknown): string?
+	if typeof(arg) ~= "table" then
+		return nil
+	end
+	local target = (arg :: any).target
+	if target == nil then
+		return "Me"
+	end
+	if typeof(target) == "string" and table.find(LoadoutRules.TARGETS, target) then
+		return target
+	end
+	return nil
+end
+
+-- The id inside a request, or nil if the request isn't a table.
+function LoadoutRules.requestId(arg: unknown): unknown
+	if typeof(arg) ~= "table" then
+		return nil
+	end
+	return (arg :: any).id
+end
+
 local function sortItems(items: { Item })
 	table.sort(items, function(a, b)
 		if a.order ~= b.order then

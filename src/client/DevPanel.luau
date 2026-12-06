@@ -162,6 +162,27 @@ local function buildLoadout(list: ScrollingFrame, firstOrder: number, send: (str
 	corner(search, 6)
 	search.Parent = list
 
+	-- "Give to": just you, or every player in the server (the server only
+	-- accepts the words "Me" and "Everyone", and re-checks that you're a dev).
+	local target = "Me"
+	local targetButton = Instance.new("TextButton")
+	targetButton.LayoutOrder = nextOrder()
+	targetButton.Size = UDim2.new(1, -8, 0, Responsive.tapSize(32))
+	targetButton.Font = Enum.Font.GothamBold
+	targetButton.TextSize = 14
+	targetButton.TextColor3 = Color3.new(1, 1, 1)
+	corner(targetButton, 6)
+	targetButton.Parent = list
+	local function showTarget()
+		targetButton.Text = `Give to: {target}`
+		targetButton.BackgroundColor3 = if target == "Me" then Color3.fromRGB(55, 55, 65) else Color3.fromRGB(190, 110, 30)
+	end
+	targetButton.Activated:Connect(function()
+		target = if target == "Me" then "Everyone" else "Me"
+		showTarget()
+	end)
+	showTarget()
+
 	-- Cooldown / fuel helpers, then the groups.
 	local resetButton = Instance.new("TextButton")
 	local fuelButton = Instance.new("TextButton")
@@ -177,7 +198,7 @@ local function buildLoadout(list: ScrollingFrame, firstOrder: number, send: (str
 		corner(button, 6)
 		button.Parent = list
 		button.Activated:Connect(function()
-			send(info[3])
+			send(info[3], { target = target })
 		end)
 	end
 
@@ -285,7 +306,7 @@ local function buildLoadout(list: ScrollingFrame, firstOrder: number, send: (str
 			table.insert(groupUi.rows, row)
 			table.insert(rows, row)
 			button.Activated:Connect(function()
-				send(if group.kind == "Weapon" then "GiveWeapon" else "GiveGadget", item.id)
+				send(if group.kind == "Weapon" then "GiveWeapon" else "GiveGadget", { id = item.id, target = target })
 			end)
 		end
 		header.Activated:Connect(function()
