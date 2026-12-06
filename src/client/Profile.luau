@@ -90,10 +90,6 @@ local function currentProgress(): ProgressionRules.Progress
 	return progress
 end
 
-local function percent(fraction: number): string
-	return `{math.floor(fraction * 1000 + 0.5) / 10}%`
-end
-
 -- Small notes on the right for ProgressNotice messages.
 local function buildNotes(gui: ScreenGui)
 	local holder = Instance.new("Frame")
@@ -148,6 +144,7 @@ function Profile.start()
 
 	-- Above the gear button on computers; the row below Shop on phones.
 	local openButton = HowToPlay.sideButton(gui, "★", -188, 3)
+	openButton.Visible = false -- the Profile tile (MenuTiles) opens this screen now
 
 	local panel = Instance.new("Frame")
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -282,27 +279,8 @@ function Profile.start()
 			{ TextColor3 = GREY, TextSize = 13 }
 		)
 
-		-- Skills.
-		heading("Skills (they grow as you play)")
-		local skillIds = {}
-		for id in Progression.Skills do
-			table.insert(skillIds, id)
-		end
-		table.sort(skillIds, function(a, b)
-			return (Progression.Skills[a].Order or 99) < (Progression.Skills[b].Order or 99)
-		end)
-		for _, id in skillIds do
-			local skill = Progression.Skills[id]
-			local uses = math.floor(progress.Skills[id] or 0)
-			local skillLevel = ProgressionRules.skillLevel(id, uses)
-			local bonus = ProgressionRules.skillBonus(id, uses)
-			local bonusText = if id == "Regen" then `{percent(bonus)} health/s` else `+{percent(bonus)}`
-			local progressText = if skillLevel < skill.MaxLevel
-				then `  ·  next level: {uses} / {ProgressionRules.usesForLevel(id, skillLevel + 1)} {skill.Uses}`
-				else "  ·  maxed!"
-			line(`{skill.Name}  Lv {skillLevel}/{skill.MaxLevel}  ({bonusText})`, { Font = Enum.Font.GothamBold })
-			line(`{skill.Description}{progressText}`, { TextColor3 = GREY, TextSize = 12 })
-		end
+		-- (Skills still grow and apply on the server; the Profile just
+		-- doesn't list them, to keep the screen short.)
 
 		-- Boss mastery.
 		heading("Boss mastery (wins as each boss)")

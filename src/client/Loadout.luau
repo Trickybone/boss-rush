@@ -129,6 +129,7 @@ function Loadout.start()
 	openButton.TextSize = 16
 	corner(openButton, 8)
 	openButton.Parent = gui
+	openButton.Visible = false -- the Weapons tile (MenuTiles) and the L key open the shop now
 
 	-- The menu itself.
 	local panel = Instance.new("Frame")

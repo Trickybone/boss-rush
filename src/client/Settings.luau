@@ -164,6 +164,7 @@ function Settings.start()
 
 	-- Gear symbol; sits above the "?" button.
 	local openButton = HowToPlay.sideButton(gui, "⚙", -126, 0)
+	openButton.Visible = false -- the Settings tile (MenuTiles) opens this screen now
 
 	local panel = Components.panel(gui, {
 		name = "SettingsPanel",
