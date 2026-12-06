@@ -14,7 +14,8 @@
 --   Color        main colour (also the swatch in the shop)
 --
 -- Per category:
---   WeaponSkin  recolours your shots (tracers and rockets): Color and
+--   WeaponSkin  recolours your shots (tracers and rockets) and the
+--               Skinnable parts of your gun model: Color and
 --               Material. Only solid, easy-to-see materials (Neon,
 --               SmoothPlastic, Foil, Metal): a see-through shot would be
 --               harder for the boss to dodge, which would be an advantage.

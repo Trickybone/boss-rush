@@ -94,7 +94,7 @@ local function giveItem(player: Player, item)
 		local backpack = player:FindFirstChildOfClass("Backpack")
 		local character = player.Character
 		if def and backpack and character and not backpack:FindFirstChild(item.Weapon) and not character:FindFirstChild(item.Weapon) then
-			local tool = Combat.makeTool(item.Weapon, def.Description)
+			local tool = Combat.makeWeaponTool(player, item.Weapon, def.Description)
 			tool.Parent = backpack
 			humanoid:EquipTool(tool)
 		end

@@ -165,7 +165,7 @@ local function setUpFighter(player: Player)
 		return
 	end
 	local weaponName = PlayerData.getEquipped(player)
-	local tool = Combat.makeTool(weaponName, Weapons[weaponName].Description)
+	local tool = Combat.makeWeaponTool(player, weaponName, Weapons[weaponName].Description)
 	tool.Parent = player.Backpack
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then

@@ -5,6 +5,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Rules = require(ReplicatedStorage.Shared.Rules)
@@ -108,6 +109,63 @@ function Combat.makeTool(name: string, tip: string): Tool
 	tool.RequiresHandle = false
 	tool.CanBeDropped = false
 	return tool
+end
+
+-- A fighter's weapon tool. If the map has a model for it in
+-- ServerStorage.WeaponModels (a Model named like the weapon, whose
+-- PrimaryPart is the grip), the tool shows that model in the hand.
+-- Otherwise it is the plain invisible tool, so a missing model never
+-- breaks the game. `owner` is the player holding it (for weapon skins).
+-- The barrel should point along the Handle's front (-Z); the Tool's
+-- default Grip then puts the gun pointing forward in the right hand.
+function Combat.makeWeaponTool(owner: Player, name: string, tip: string): Tool
+	local tool = Combat.makeTool(name, tip)
+	local models = ServerStorage:FindFirstChild("WeaponModels")
+	local model = models and models:FindFirstChild(name)
+	if not (model and model:IsA("Model")) then
+		return tool
+	end
+	local primary = model.PrimaryPart or model:FindFirstChild("Handle")
+	if not (primary and primary:IsA("BasePart")) then
+		warn(`WeaponModels.{name} has no PrimaryPart or Handle part; using an invisible tool`)
+		return tool
+	end
+
+	local clone = model:Clone()
+	primary = clone.PrimaryPart or clone:FindFirstChild("Handle")
+	primary.Name = "Handle"
+	for _, part in clone:GetDescendants() do
+		if part:IsA("BasePart") then
+			-- Welded decoration only: it must never push the player around,
+			-- block shots or get in the way of touch events.
+			part.Anchored = false
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.Massless = true
+		end
+	end
+	-- The Handle must be a direct child of the Tool; so are the other parts.
+	for _, child in clone:GetChildren() do
+		child.Parent = tool
+	end
+	clone:Destroy()
+	tool.RequiresHandle = true
+	tool.Grip = CFrame.identity
+	CosmeticEffects.skinTool(owner, tool)
+	return tool
+end
+
+-- Where a shot visually leaves the gun: the tool's Muzzle attachment, or
+-- nil if the weapon has no model or no Muzzle. Looks only; the damage ray
+-- and projectile still start where they always did.
+local function muzzlePosition(tool: Tool): Vector3?
+	local handle = tool:FindFirstChild("Handle")
+	local muzzle = handle and handle:FindFirstChild("Muzzle")
+	if muzzle and muzzle:IsA("Attachment") then
+		return muzzle.WorldPosition
+	end
+	return nil
 end
 
 local function humanoidFromPart(part: Instance): Humanoid?
@@ -342,7 +400,7 @@ local function shotSkin(player: Player, def): any?
 end
 
 -- Instant rays from the head toward the aim point (Hitscan and Heal kinds).
-local function fireHitscan(player: Player, character: Model, def, target: Vector3)
+local function fireHitscan(player: Player, character: Model, def, target: Vector3, muzzle: Vector3?)
 	local head = character:FindFirstChild("Head")
 	if not (head and head:IsA("BasePart")) then
 		return
@@ -372,14 +430,19 @@ local function fireHitscan(player: Player, character: Model, def, target: Vector
 			end
 		end
 
-		-- Tracer so everyone can see the shot.
-		local length = (hitPosition - origin).Magnitude
+		-- Tracer so everyone can see the shot. It starts at the gun's muzzle
+		-- when there is one (looks only; the ray above started at the head).
+		local start = muzzle or origin
+		local length = (hitPosition - start).Magnitude
+		if length < 0.1 then
+			continue -- the target is right at the muzzle: nothing to draw
+		end
 		local tracer = Effects.part(if skin then skin.Color else def.TracerColor, 0.06)
 		if skin then
 			tracer.Material = skin.Material
 		end
 		tracer.Size = Vector3.new(0.15, 0.15, length)
-		tracer.CFrame = CFrame.lookAt(origin, hitPosition) * CFrame.new(0, 0, -length / 2)
+		tracer.CFrame = CFrame.lookAt(start, hitPosition) * CFrame.new(0, 0, -length / 2)
 		tracer.Parent = workspace
 	end
 end
@@ -394,7 +457,7 @@ local function fireMelee(player: Player, character: Model, root: BasePart, def)
 end
 
 -- A ball that flies in a straight line and explodes on the first thing it hits.
-local function fireProjectile(player: Player, character: Model, root: BasePart, def, target: Vector3)
+local function fireProjectile(player: Player, character: Model, root: BasePart, def, target: Vector3, muzzle: Vector3?)
 	local origin = root.Position + Vector3.new(0, 1.5, 0)
 	local offset = target - origin
 	if offset.Magnitude < 0.1 then
@@ -410,7 +473,9 @@ local function fireProjectile(player: Player, character: Model, root: BasePart, 
 	end
 	ball.Shape = Enum.PartType.Ball
 	ball.Size = Vector3.one * def.Size
-	ball.Position = origin
+	-- The ball first appears at the muzzle (looks only); the flight below
+	-- is still computed from `origin`.
+	ball.Position = muzzle or origin
 	ball.Parent = workspace
 
 	local params = RaycastParams.new()
@@ -528,9 +593,9 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 		fireMelee(player, character, root, def)
 	elseif Combat.isPosition(target) then
 		if def.Kind == "Hitscan" or def.Kind == "Heal" then
-			fireHitscan(player, character, def, target :: Vector3)
+			fireHitscan(player, character, def, target :: Vector3, muzzlePosition(tool))
 		elseif def.Kind == "Projectile" then
-			fireProjectile(player, character, root, def, target :: Vector3)
+			fireProjectile(player, character, root, def, target :: Vector3, muzzlePosition(tool))
 		end
 	end
 end
