@@ -89,6 +89,11 @@ end
 -- Boss/Players parts in Workspace.Spawns are used, as before arenas existed.
 local currentArena: Model? = nil
 
+-- Where the server placed each round character (not read back from the
+-- live character, which a client could have moved already). Restored just
+-- before the fight starts.
+local placedPivots: { [Player]: { character: Model, pivot: CFrame } } = {}
+
 local function spawnPosition(kind: string): Vector3
 	if kind == "Lobby" then
 		local lobbySpawn = Lobby.spawnPosition()
@@ -114,7 +119,9 @@ local function spawnAt(player: Player, kind: string, spread: number, height: num
 		return nil
 	end
 	local offset = Vector3.new((math.random() - 0.5) * spread, height or 5, (math.random() - 0.5) * spread)
-	character:PivotTo(CFrame.new(spawnPosition(kind) + offset))
+	local pivot = CFrame.new(spawnPosition(kind) + offset)
+	character:PivotTo(pivot)
+	placedPivots[player] = { character = character, pivot = pivot }
 	return character
 end
 
@@ -137,7 +144,9 @@ local function setUpBoss(player: Player, def, fighterCount: number): boolean
 		return false -- the boss left while the costume loaded
 	end
 	character:ScaleTo(def.Scale)
-	character:PivotTo(CFrame.new(spawnPosition("Boss") + Vector3.new(0, 5 * def.Scale, 0)))
+	local bossPivot = CFrame.new(spawnPosition("Boss") + Vector3.new(0, 5 * def.Scale, 0))
+	character:PivotTo(bossPivot)
+	placedPivots[player] = { character = character, pivot = bossPivot }
 
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if not humanoid then
@@ -277,6 +286,7 @@ local function runRound()
 		end
 	end
 
+	table.clear(placedPivots)
 	setTimeLeft(0) -- before "Starting", so clients don't beep for it
 	setState("Starting")
 	ReplicatedStorage:SetAttribute("BossLow", false)
@@ -331,23 +341,13 @@ local function runRound()
 	else
 		announce(`{boss.DisplayName} is {def.DisplayName}! Get ready...`)
 	end
-	-- Remember where everyone spawned. The freeze only stops walking (a
-	-- client can still move its own character), so the spots are restored
-	-- right before the fight starts.
-	local spawnPivots: { [Player]: { character: Model, pivot: CFrame } } = {}
-	for _, player in participants do
-		local character = Combat.aliveCharacter(player)
-		if character then
-			spawnPivots[player] = { character = character, pivot = character:GetPivot() }
-		end
-	end
 	setFrozen(participants, true)
 	for secondsLeft = Config.CountdownTime, 1, -1 do
 		setTimeLeft(secondsLeft)
 		task.wait(1)
 	end
 	setFrozen(participants, false)
-	for player, saved in spawnPivots do
+	for player, saved in placedPivots do
 		local character = Combat.aliveCharacter(player)
 		if character == saved.character then -- skip anyone who respawned meanwhile
 			character:PivotTo(saved.pivot)

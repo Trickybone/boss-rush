@@ -458,7 +458,7 @@ end
 -- Instant rays from the head toward the aim point (Hitscan and Heal kinds).
 local function fireHitscan(player: Player, character: Model, root: BasePart, def, target: Vector3, muzzle: Vector3?)
 	-- From the validated root, not the client-owned Head (same as fireProjectile).
-	local origin = root.Position + Vector3.new(0, 1.5, 0)
+	local origin = root.Position + Vector3.new(0, 1.5 * character:GetScale(), 0) -- scaled bosses shoot from higher up
 	local offset = target - origin
 	if offset.Magnitude < 0.1 then
 		return
