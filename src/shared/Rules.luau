@@ -119,6 +119,13 @@ function Rules.roundPoints(stats: Stats?, isBoss: boolean, won: boolean, activeS
 	return total, table.concat(parts, ", ")
 end
 
+-- Does a won round count as a win (Wins, boss mastery)? Not if the fight
+-- was shorter than Config.Points.MinRoundTime, so two accounts can't farm
+-- wins and mastery titles by resetting the moment a round starts.
+function Rules.countsAsWin(activeSeconds: number): boolean
+	return activeSeconds >= (Config.Points.MinRoundTime or 0)
+end
+
 -- Teams -------------------------------------------------------------------
 -- Only the two round teams fight. Anyone else (the "Lobby" team, or no
 -- team) can't hurt or be hurt, so nobody can farm kills on lobby players.

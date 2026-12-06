@@ -363,7 +363,7 @@ local function runRound()
 		if player.Parent then
 			local isBoss = player == boss
 			local won = if isBoss then not fightersWon else fightersWon
-			if won then
+			if won and Rules.countsAsWin(fightSeconds) then
 				PlayerData.addWin(player)
 				if isBoss then
 					PlayerData.addBossWin(player, chosen.id) -- boss mastery

@@ -113,7 +113,10 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
   `src/server/DevMode.luau` and must stay server-checked.
 - `Config.StudioUnlockAll` / `Config.StudioTestPoints` help test the shop in
   Studio. The dev panel's PROGRESSION section adds EXP, a boss win, or
-  pretends a day passed (daily reward streak).
+  pretends a day passed (daily reward streak); they refuse when the
+  session saves for real (Studio API access on), so test values never
+  reach a real save. Wins and boss mastery only count for fights of at
+  least `Config.Points.MinRoundTime`.
 - **Progression** (saved in `Data.Progress`): EXP = round points, levels
   pay `Progression.LevelRewards`; skills (Move Speed, Health Regen, Fire
   Rate, Reload = boss ability recharge, Melee = boss close-range damage)

@@ -359,6 +359,20 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 	if not def then
 		return
 	end
+	-- Cooldown, with a little slack for network jitter. A cheap first check
+	-- with the fastest fire rate progression allows (Fire Rate skill and
+	-- bonus stat together are under 2x), so spammed shots are thrown away
+	-- before the work below; the exact check follows.
+	local now = os.clock()
+	local times = lastFired[player]
+	if not times then
+		times = {}
+		lastFired[player] = times
+	end
+	local noCooldowns = DevMode.flags.NoCooldowns
+	if not noCooldowns and now - (times[weaponName] or 0) < def.Cooldown * 0.9 * 0.5 then
+		return
+	end
 	-- Progression: the weapon's rolled bonus stat (fighters' bought
 	-- weapons), the Fire Rate skill and, for the boss's melee attack, the
 	-- Melee skill. applyWeaponBonus returns a changed copy.
@@ -368,14 +382,7 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 		def.Damage = Combat.meleeDamage(player, def.Damage)
 	end
 
-	-- Cooldown, with a little slack for network jitter.
-	local now = os.clock()
-	local times = lastFired[player]
-	if not times then
-		times = {}
-		lastFired[player] = times
-	end
-	if not DevMode.flags.NoCooldowns and now - (times[weaponName] or 0) < def.Cooldown * 0.9 then
+	if not noCooldowns and now - (times[weaponName] or 0) < def.Cooldown * 0.9 then
 		return
 	end
 	times[weaponName] = now

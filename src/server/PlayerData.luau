@@ -428,28 +428,49 @@ local function onSetTitle(player: Player, title: unknown)
 		return
 	end
 	local progress = session.data.Progress
-	if title ~= "" and not ProgressionRules.isTitleEarned(progress, bossDefs, title) then
+	-- Cheap checks first, so spamming this costs the server little.
+	if progress.Title == title or not Rules.throttle(lastTitleAt, player, os.clock(), EQUIP_COOLDOWN) then
 		return
 	end
-	if progress.Title == title or not Rules.throttle(lastTitleAt, player, os.clock(), EQUIP_COOLDOWN) then
+	if title ~= "" and not ProgressionRules.isTitleEarned(progress, bossDefs, title) then
 		return
 	end
 	progress.Title = title
 	publish(player)
 end
 
--- Dev mode only (DevMode.luau checks who may call these).
-function PlayerData.devAddExp(player: Player, amount: number)
+-- Dev mode only (DevMode.luau checks who may call these). They refuse
+-- when this session saves for real: in Studio with "Enable Studio Access
+-- to API Services" on, the saves are the published game's, and test EXP,
+-- wins or streaks shouldn't end up in a real profile.
+local function devRefusal(player: Player): string?
+	local session = sessions[player]
+	if not session then
+		return "Your data is still loading."
+	end
+	if session.canSave then
+		return "Refused: your progress is being saved for real. Turn off Studio API access to test this."
+	end
+	return nil
+end
+
+function PlayerData.devAddExp(player: Player, amount: number): string
+	local refusal = devRefusal(player)
+	if refusal then
+		return refusal
+	end
 	PlayerData.addExp(player, amount)
+	return `+{amount} EXP.`
 end
 
 -- Pretends your last daily reward was claimed yesterday, then claims
 -- today's, so the streak can be tested without waiting a day.
 function PlayerData.devNextDay(player: Player): string
-	local session = sessions[player]
-	if not session then
-		return "Your data is still loading."
+	local refusal = devRefusal(player)
+	if refusal then
+		return refusal
 	end
+	local session = sessions[player] :: Session
 	local progress = session.data.Progress
 	local today = ProgressionRules.dayNumber(os.time())
 	progress.DailyDay = if progress.DailyDay > 0 then today - 1 else 0
@@ -457,8 +478,13 @@ function PlayerData.devNextDay(player: Player): string
 	return `Daily streak: {progress.DailyStreak}`
 end
 
-function PlayerData.devAddBossWin(player: Player, bossId: string)
+function PlayerData.devAddBossWin(player: Player, bossId: string): string
+	local refusal = devRefusal(player)
+	if refusal then
+		return refusal
+	end
 	PlayerData.addBossWin(player, bossId)
+	return `+1 win as {bossId}.`
 end
 
 local function onEquipWeapon(player: Player, name: unknown)
@@ -518,6 +544,8 @@ function PlayerData.start()
 	Remotes.EquipWeapon.OnServerEvent:Connect(onEquipWeapon)
 	Remotes.BuyWeapon.OnServerInvoke = onBuyWeapon
 	Remotes.SetTitle.OnServerEvent:Connect(onSetTitle)
+	-- Server-to-client only; a listener drains anything a client sends.
+	Remotes.ProgressNotice.OnServerEvent:Connect(function() end)
 end
 
 return PlayerData

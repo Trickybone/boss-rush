@@ -159,8 +159,7 @@ end
 
 -- Progression testing.
 function commands.GiveExp(player)
-	PlayerData.devAddExp(player, 500)
-	return "+500 EXP."
+	return PlayerData.devAddExp(player, 500)
 end
 
 function commands.NextDay(player)
@@ -175,8 +174,7 @@ function commands.AddBossWin(player)
 		local modules = folder:GetChildren()
 		bossId = modules[math.random(1, #modules)].Name
 	end
-	PlayerData.devAddBossWin(player, bossId)
-	return `+1 win as {bossId}.`
+	return PlayerData.devAddBossWin(player, bossId)
 end
 
 function commands.StartNow()
