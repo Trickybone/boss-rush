@@ -49,19 +49,24 @@ function Buffs.refresh(player: Player)
 		return
 	end
 	local base = Buffs.baseSpeed(humanoid)
-	local before = humanoid.WalkSpeed
 	if player:GetAttribute("Downed") then
 		humanoid.WalkSpeed = 0
 	else
 		-- Sprint (Sprint.luau) multiplies on top of the buffs.
-		humanoid.WalkSpeed = Rules.sprintSpeed(base * speed, Buffs.sprinting[player] == true)
+		local plain = base * speed
+		humanoid.WalkSpeed = Rules.sprintSpeed(plain, Buffs.sprinting[player] == true)
 		-- Slowing down: the movement check's next look still covers some
 		-- time at the old, faster speed, so excuse that one check. (Speeding
 		-- up needs nothing: the check uses the current WalkSpeed. Downed
 		-- players get no excuse; Revive keeps them in place.)
-		if humanoid.WalkSpeed < before then
+		-- Only real slowdowns (not ending a sprint, which the check's normal
+		-- tolerance covers): otherwise a cheater could toggle sprint to keep
+		-- the movement check switched off.
+		local lastPlain = humanoid:GetAttribute("PlainSpeed")
+		if typeof(lastPlain) == "number" and plain < lastPlain then
 			Combat.excuseMovement(player, 0)
 		end
+		humanoid:SetAttribute("PlainSpeed", plain)
 	end
 end
 

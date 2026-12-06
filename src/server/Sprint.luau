@@ -121,7 +121,8 @@ local function onSetSprint(player: Player, wants: unknown)
 	if typeof(wants) ~= "boolean" then
 		return
 	end
-	if not Rules.throttle(lastRequest, player, os.clock(), REQUEST_COOLDOWN) then
+	-- Stopping is never throttled, so a quick tap can't leave sprint stuck on.
+	if wants and not Rules.throttle(lastRequest, player, os.clock(), REQUEST_COOLDOWN) then
 		return
 	end
 	-- Stopping is always fine; starting is checked every tick too.
