@@ -243,8 +243,8 @@ local function aliveMinionCount(): number
 	return count
 end
 
--- The closest living enemy of the boss: a fighter, or (in dev solo mode)
--- a training dummy that isn't on the Boss team.
+-- The closest living enemy of the boss: a fighter, a fighter's decoy, or
+-- (in dev solo mode) a training dummy that isn't on the Boss team.
 local function nearestEnemy(from: Vector3): (Humanoid?, BasePart?)
 	local bestHumanoid, bestRoot, bestDistance = nil, nil, math.huge
 	local function consider(model: Instance?)
@@ -265,11 +265,14 @@ local function nearestEnemy(from: Vector3): (Humanoid?, BasePart?)
 			consider(player.Character)
 		end
 	end
-	local dummies = workspace:FindFirstChild("DevDummies")
-	if dummies then
-		for _, dummy in dummies:GetChildren() do
-			if dummy:GetAttribute("DummyTeam") ~= "Boss" then
-				consider(dummy)
+	-- Dev training dummies, and fighters' Decoy gadgets (which fool minions too).
+	for _, folderName in { "DevDummies", "GadgetDecoys" } do
+		local dummies = workspace:FindFirstChild(folderName)
+		if dummies then
+			for _, dummy in dummies:GetChildren() do
+				if dummy:GetAttribute("DummyTeam") ~= "Boss" then
+					consider(dummy)
+				end
 			end
 		end
 	end

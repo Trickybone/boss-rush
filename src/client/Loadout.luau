@@ -1,4 +1,5 @@
--- The weapon shop and loadout (button at bottom-left, or press L), plus
+-- The shop and loadout (button at bottom-left, or press L): a Weapons tab
+-- and a Cosmetics tab (data in Shared/Cosmetics.luau), plus
 -- the points summary shown after each round. Buying and equipping are
 -- checked by the server; this only shows the menu and sends requests.
 
@@ -13,8 +14,10 @@ local Weapons = require(Shared:WaitForChild("Weapons"))
 local Rarities = require(Shared:WaitForChild("Rarities"))
 local Rules = require(Shared:WaitForChild("Rules"))
 local ProgressionRules = require(Shared:WaitForChild("ProgressionRules"))
+local Cosmetics = require(Shared:WaitForChild("Cosmetics"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Responsive = require(script.Parent.Responsive)
+local GadgetShop = require(script.Parent.GadgetShop)
 
 local player = Players.LocalPlayer
 
@@ -146,7 +149,7 @@ function Loadout.start()
 		Size = UDim2.new(0.5, 0, 0, 30),
 		Font = Enum.Font.GothamBold,
 		TextSize = 22,
-		Text = "Weapon Shop",
+		Text = "Shop",
 	}).Parent = panel
 
 	local pointsLabel = text({
@@ -189,8 +192,8 @@ function Loadout.start()
 	closeButton.Parent = panel
 
 	local list = Instance.new("ScrollingFrame")
-	list.Position = UDim2.new(0, 12, 0, 74)
-	list.Size = UDim2.new(1, -24, 1, -86)
+	list.Position = UDim2.new(0, 12, 0, 112)
+	list.Size = UDim2.new(1, -24, 1, -124)
 	list.BackgroundTransparency = 1
 	list.BorderSizePixel = 0
 	list.ScrollBarThickness = 6
@@ -205,6 +208,12 @@ function Loadout.start()
 
 	local rows: { Row } = {}
 	local buying = false
+
+	-- The Utility section (gadgets), below the weapons. It updates itself.
+	GadgetShop.build(list, function(reply: string, success: boolean)
+		message.Text = reply
+		message.TextColor3 = if success then Color3.fromRGB(120, 230, 140) else Color3.fromRGB(255, 110, 110)
+	end)
 
 	local function refresh()
 		local owned = ownedSet()
@@ -330,6 +339,210 @@ function Loadout.start()
 		end)
 		table.insert(rows, row)
 	end
+
+	-- Cosmetics tab ------------------------------------------------------
+	-- Two tabs at the top of the panel: Weapons (the list above) and
+	-- Cosmetics (looks only: weapon skins, trails, boss skins, kill
+	-- effects). Buying and equipping are checked by the server, like weapons.
+	local TAB_ON = Color3.fromRGB(70, 70, 90)
+	local TAB_OFF = Color3.fromRGB(38, 38, 48)
+
+	-- Same place and size as the weapons list.
+	local cosmeticList = Instance.new("ScrollingFrame")
+	cosmeticList.Position = list.Position
+	cosmeticList.Size = list.Size
+	cosmeticList.BackgroundTransparency = 1
+	cosmeticList.BorderSizePixel = 0
+	cosmeticList.ScrollBarThickness = 6
+	cosmeticList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	cosmeticList.CanvasSize = UDim2.new()
+	cosmeticList.Visible = false
+	cosmeticList.Parent = panel
+	local cosmeticLayout = Instance.new("UIListLayout")
+	cosmeticLayout.Padding = UDim.new(0, 8)
+	cosmeticLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	cosmeticLayout.Parent = cosmeticList
+
+	local function makeTab(label: string, x: number): TextButton
+		local tab = Instance.new("TextButton")
+		tab.Position = UDim2.new(x, if x == 0 then 12 else 4, 0, 74)
+		tab.Size = UDim2.new(0.5, -16, 0, 32)
+		tab.Font = Enum.Font.GothamBold
+		tab.TextSize = 15
+		tab.TextColor3 = Color3.new(1, 1, 1)
+		tab.Text = label
+		corner(tab, 8)
+		tab.Parent = panel
+		return tab
+	end
+	local weaponsTab = makeTab("Weapons", 0)
+	local cosmeticsTab = makeTab("Cosmetics", 0.5)
+
+	local function showTab(cosmetics: boolean)
+		list.Visible = not cosmetics
+		cosmeticList.Visible = cosmetics
+		weaponsTab.BackgroundColor3 = if cosmetics then TAB_OFF else TAB_ON
+		cosmeticsTab.BackgroundColor3 = if cosmetics then TAB_ON else TAB_OFF
+	end
+	weaponsTab.Activated:Connect(function()
+		showTab(false)
+	end)
+	cosmeticsTab.Activated:Connect(function()
+		showTab(true)
+	end)
+	showTab(false)
+
+	local CATEGORY_TITLES = {
+		WeaponSkin = "Weapon skins: recolour your shots",
+		Trail = "Trails: a streak behind you",
+		BossSkin = "Boss skins: used when you're that boss",
+		KillEffect = "Kill effects: a burst when you land the final hit",
+	}
+
+	local function idSet(attribute: string): { [string]: boolean }
+		local set = {}
+		for id in string.gmatch(player:GetAttribute(attribute) or "", "[^,]+") do
+			set[id] = true
+		end
+		return set
+	end
+
+	local cosmeticRows: { Row } = {}
+
+	local function refreshCosmetics()
+		local owned = idSet("OwnedCosmetics")
+		local equipped = idSet("EquippedCosmetics")
+		local points = player:GetAttribute("Points") or 0
+		for _, row in cosmeticRows do
+			local button = row.button
+			if equipped[row.name] then
+				button.Text = "Equipped"
+				button.BackgroundColor3 = Color3.fromRGB(40, 140, 70)
+				button.AutoButtonColor = true -- click again to take it off
+			elseif owned[row.name] then
+				button.Text = "Equip"
+				button.BackgroundColor3 = Color3.fromRGB(60, 90, 160)
+				button.AutoButtonColor = true
+			elseif points >= row.price then
+				button.Text = `Buy · {row.price}`
+				button.BackgroundColor3 = Color3.fromRGB(190, 140, 20)
+				button.AutoButtonColor = true
+			else
+				button.Text = `{row.price} pts`
+				button.BackgroundColor3 = Color3.fromRGB(55, 55, 62)
+				button.AutoButtonColor = false
+			end
+		end
+	end
+
+	local function onCosmeticClicked(row: Row)
+		if idSet("OwnedCosmetics")[row.name] then
+			Remotes.EquipCosmetic:FireServer(row.name) -- equips, or takes off
+			return
+		end
+		if buying then
+			return
+		end
+		buying = true
+		local ok, success, reply = pcall(function()
+			return Remotes.BuyCosmetic:InvokeServer(row.name)
+		end)
+		buying = false
+		if not ok then
+			message.Text = "Couldn't reach the shop. Try again."
+			message.TextColor3 = Color3.fromRGB(255, 110, 110)
+		else
+			message.Text = reply
+			message.TextColor3 = if success then Color3.fromRGB(120, 230, 140) else Color3.fromRGB(255, 110, 110)
+		end
+		refreshCosmetics()
+	end
+
+	-- Rows sorted by Order, with a heading before each category.
+	local cosmeticIds = {}
+	for id in Cosmetics do
+		table.insert(cosmeticIds, id)
+	end
+	table.sort(cosmeticIds, function(a, b)
+		return Cosmetics[a].Order < Cosmetics[b].Order
+	end)
+	local lastCategory = nil
+	for index, id in cosmeticIds do
+		local item = Cosmetics[id]
+		if item.Category ~= lastCategory then
+			lastCategory = item.Category
+			local heading = text({
+				Size = UDim2.new(1, -10, 0, 22),
+				Font = Enum.Font.GothamBold,
+				TextSize = 14,
+				TextColor3 = GOLD,
+				Text = CATEGORY_TITLES[item.Category] or item.Category,
+			})
+			heading.LayoutOrder = index * 2 - 1
+			heading.Parent = cosmeticList
+		end
+
+		local rowFrame = Instance.new("Frame")
+		rowFrame.LayoutOrder = index * 2
+		rowFrame.Size = UDim2.new(1, -10, 0, 52)
+		rowFrame.BackgroundColor3 = Color3.fromRGB(38, 38, 48)
+		corner(rowFrame, 8)
+		rowFrame.Parent = cosmeticList
+
+		-- A colour swatch: shows what the item looks like.
+		local swatch = Instance.new("Frame")
+		swatch.Position = UDim2.new(0, 10, 0.5, -15)
+		swatch.Size = UDim2.new(0, 30, 0, 30)
+		swatch.BackgroundColor3 = item.Color
+		corner(swatch, 15)
+		swatch.Parent = rowFrame
+		if item.Color2 then
+			local gradient = Instance.new("UIGradient")
+			gradient.Color = ColorSequence.new(item.Color, item.Color2)
+			gradient.Parent = swatch
+			swatch.BackgroundColor3 = Color3.new(1, 1, 1) -- the gradient tints it
+		end
+
+		text({
+			Position = UDim2.new(0, 50, 0, 7),
+			Size = UDim2.new(1, -180, 0, 20),
+			Font = Enum.Font.GothamBold,
+			TextSize = 16,
+			Text = item.DisplayName,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}).Parent = rowFrame
+
+		text({
+			Position = UDim2.new(0, 50, 0, 28),
+			Size = UDim2.new(1, -180, 0, 16),
+			TextSize = 13,
+			TextColor3 = Color3.fromRGB(200, 200, 210),
+			Text = item.Description,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}).Parent = rowFrame
+
+		local button = Instance.new("TextButton")
+		button.AnchorPoint = Vector2.new(1, 0.5)
+		button.Position = UDim2.new(1, -10, 0.5, 0)
+		button.Size = UDim2.new(0, 118, 0, Responsive.tapSize(36))
+		button.Font = Enum.Font.GothamBold
+		button.TextSize = 14
+		button.TextColor3 = Color3.new(1, 1, 1)
+		corner(button, 8)
+		button.Parent = rowFrame
+
+		local row: Row = { name = id, price = item.Price, button = button }
+		button.Activated:Connect(function()
+			onCosmeticClicked(row)
+		end)
+		table.insert(cosmeticRows, row)
+	end
+
+	player:GetAttributeChangedSignal("OwnedCosmetics"):Connect(refreshCosmetics)
+	player:GetAttributeChangedSignal("EquippedCosmetics"):Connect(refreshCosmetics)
+	player:GetAttributeChangedSignal("Points"):Connect(refreshCosmetics)
+	panel:GetPropertyChangedSignal("Visible"):Connect(refreshCosmetics)
+	refreshCosmetics()
 
 	local function toggle()
 		panel.Visible = not panel.Visible

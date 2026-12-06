@@ -6,6 +6,9 @@ local Config = {
 
 	-- Seconds.
 	IntermissionTime = 15,
+	-- With 2+ arenas, players vote on the arena every this many rounds;
+	-- in between, the last arena is used again. 1 = a vote every round.
+	ArenaVoteEvery = 1,
 	RoundTime = 300, -- when time runs out, the boss wins
 	EndScreenTime = 6,
 	LobbyRespawnTime = 3,
@@ -73,6 +76,14 @@ local Config = {
 		ShortEndScreen = 3,
 		DummyHealth = 200,
 		SoloDummies = 4, -- training dummies spawned for a solo round
+	},
+
+	-- Utility slot gadgets (the gadgets themselves are in Gadgets.luau).
+	Gadgets = {
+		Key = "G", -- key that uses the equipped gadget (hold it for the Medkit)
+		-- After a Flash Camera blind ends, the boss can't be blinded again
+		-- for this many seconds, so several cameras can't chain-blind it.
+		BlindImmunity = 6,
 	},
 
 	-- Light anti-cheat (MovementCheck.luau). Characters move on each

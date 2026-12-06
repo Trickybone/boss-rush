@@ -57,6 +57,13 @@ local Sounds = {
 	RoundStart = { Id = "rbxassetid://9114631036", Volume = 0.7 }, -- Gong Whoosh 1
 	BossLow = { Id = "rbxassetid://9119662934", Volume = 0.6 }, -- Submarine Alarm Klaxon 6
 
+	-- Cosmetic kill effects (Cosmetics.luau), heard by everyone nearby.
+	-- They reuse licensed sounds from above for now; swap in your own
+	-- (from the licensed libraries) to make each one unique.
+	KillSpark = { Id = "rbxassetid://9126073001", Volume = 0.6 }, -- Synth Sparkle Tone High Pitch Bell Tone Ding 4
+	KillInferno = { Id = "rbxassetid://9114446852", Volume = 0.6 }, -- Fire Whoosh 15
+	KillSupernova = { Id = "rbxassetid://9126102254", Volume = 0.7 }, -- Time Warp Big Explosion Blast Boom Tonal Tail
+
 	-- Music (loops) and end-of-round stings.
 	LobbyMusic = { Id = "rbxassetid://80257380636383", Volume = 0.25 }, -- Game Lobby (APM, 3 min)
 	FightMusic = { Id = "rbxassetid://1837301451", Volume = 0.3 }, -- Epic Battle Simulator (APM, 4 min)

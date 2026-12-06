@@ -6,6 +6,8 @@
 --   Points          points to spend in the shop
 --   OwnedWeapons    comma-separated weapon names (what the shop shows)
 --   EquippedWeapon  the weapon you get next round
+--   OwnedGadgets    comma-separated gadget ids (Shared/Gadgets.luau)
+--   EquippedGadget  the gadget in your Utility slot ("" = none)
 --   Level, LevelExp, LevelExpNeeded, TotalExp, Title, DailyStreak,
 --   Skill_<id> (uses of each skill), WeaponBonuses and BossMastery (JSON)
 --                   progression, shown on the HUD, shop and profile panel
@@ -14,6 +16,11 @@
 -- Progression (EXP, skills, weapon bonus stats, boss mastery, the daily
 -- reward) is saved in Data.Progress. The maths is in
 -- Shared/ProgressionRules.luau; the numbers are in Shared/Progression.luau.
+--
+-- Also runs the cosmetics shop (Cosmetics.luau): saved as Cosmetics
+-- (owned ids) and EquippedCosmetics (slot -> id), shared as attributes:
+--   OwnedCosmetics     comma-separated cosmetic ids
+--   EquippedCosmetics  comma-separated ids of the equipped cosmetics
 --
 -- DataStores only work in a published game. In Studio you must also turn
 -- on Game Settings > Security > "Enable Studio Access to API Services".
@@ -29,9 +36,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Weapons = require(Shared.Weapons)
+local Gadgets = require(Shared.Gadgets)
 local Rules = require(Shared.Rules)
 local ProgressionRules = require(Shared.ProgressionRules)
 local Progression = require(Shared.Progression)
+local Cosmetics = require(Shared.Cosmetics)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local PlayerData = {}
@@ -62,6 +71,7 @@ local sessions: { [Player]: Session } = {}
 -- When each player last changed their equipped weapon. Every change is
 -- sent to all clients (an attribute), so spamming it is rate limited.
 local lastEquipAt: { [Player]: number } = {}
+local lastGadgetEquipAt: { [Player]: number } = {}
 local EQUIP_COOLDOWN = 0.25
 local lastTitleAt: { [Player]: number } = {}
 -- Skill uses earned this round, per player and skill (for the per-round
@@ -75,6 +85,8 @@ for _, module in Shared.Bosses:GetChildren() do
 		bossDefs[module.Name] = require(module) :: any
 	end
 end
+-- Same for equipping cosmetics (separate, so the two don't block each other).
+local lastCosmeticAt: { [Player]: number } = {}
 
 -- The pure rules (default data, sanitising, shop checks) live in
 -- Shared/Rules.luau so the automated tests can check them.
@@ -108,6 +120,25 @@ function PlayerData.getEquipped(player: Player): string
 	return Config.StarterWeapon
 end
 
+-- Can the player use this gadget (owns it, or the Studio unlock is on)?
+function PlayerData.canUseGadget(player: Player, id: string): boolean
+	if Gadgets[id] == nil then
+		return false
+	end
+	local session = sessions[player]
+	return studioUnlockAll or (session ~= nil and session.data.OwnedGadgets[id] == true)
+end
+
+-- The gadget in the player's Utility slot, or nil for none.
+function PlayerData.getGadget(player: Player): string?
+	local session = sessions[player]
+	local id = session and session.data.EquippedGadget
+	if id and id ~= "" and PlayerData.canUseGadget(player, id) then
+		return id
+	end
+	return nil
+end
+
 -- Copies the data into attributes/leaderstats so the client can see it.
 local function publish(player: Player)
 	local session = sessions[player]
@@ -123,6 +154,15 @@ local function publish(player: Player)
 	table.sort(names)
 	player:SetAttribute("OwnedWeapons", table.concat(names, ","))
 	player:SetAttribute("EquippedWeapon", session.data.Equipped)
+	local gadgetIds = {}
+	for id in Gadgets do
+		if PlayerData.canUseGadget(player, id) then
+			table.insert(gadgetIds, id)
+		end
+	end
+	table.sort(gadgetIds)
+	player:SetAttribute("OwnedGadgets", table.concat(gadgetIds, ","))
+	player:SetAttribute("EquippedGadget", session.data.EquippedGadget)
 	player:SetAttribute("Points", session.data.Points)
 
 	-- Progression.
@@ -145,6 +185,20 @@ local function publish(player: Player)
 		title = ""
 	end
 	player:SetAttribute("Title", title)
+	local cosmeticIds = {}
+	for id in Cosmetics do
+		if PlayerData.canUseCosmetic(player, id) then
+			table.insert(cosmeticIds, id)
+		end
+	end
+	table.sort(cosmeticIds)
+	player:SetAttribute("OwnedCosmetics", table.concat(cosmeticIds, ","))
+	local equippedIds = {}
+	for _, id in session.data.EquippedCosmetics do
+		table.insert(equippedIds, id)
+	end
+	table.sort(equippedIds)
+	player:SetAttribute("EquippedCosmetics", table.concat(equippedIds, ","))
 
 	local leaderstats = player:FindFirstChild("leaderstats")
 	if leaderstats then
@@ -306,6 +360,99 @@ local function onBuyWeapon(player: Player, name: unknown): (boolean, string)
 	publish(player)
 	task.spawn(save, player)
 	return true, `Bought {name}, rolled {ProgressionRules.describeBonus(bonus)}! It's equipped for next round.`
+end
+
+-- Cosmetics ---------------------------------------------------------------
+
+-- Can the player use this cosmetic (owned, or Studio unlocks everything)?
+function PlayerData.canUseCosmetic(player: Player, id: string): boolean
+	local session = sessions[player]
+	if session == nil or Cosmetics[id] == nil then
+		return false
+	end
+	return studioUnlockAll or session.data.Cosmetics[id] == true
+end
+
+-- The cosmetic the player has equipped in a slot ("Trail", "WeaponSkin",
+-- "KillEffect" or "BossSkin:<boss id>"), as its Cosmetics.luau entry, or nil.
+function PlayerData.getCosmetic(player: Player, slot: string): any?
+	local session = sessions[player]
+	local id = session and session.data.EquippedCosmetics[slot]
+	if id and PlayerData.canUseCosmetic(player, id) then
+		return Cosmetics[id]
+	end
+	return nil
+end
+
+-- Cosmetics shop purchase. Returns (success, message for the player).
+local function onBuyCosmetic(player: Player, id: unknown): (boolean, string)
+	local session = sessions[player]
+	if not session then
+		return false, "Your data is still loading."
+	end
+	local ok, problem = Rules.checkCosmeticPurchase(session.data, id)
+	if not ok then
+		return false, problem :: string
+	end
+	local item = Cosmetics[id :: string]
+	session.data.Points -= item.Price
+	session.data.Cosmetics[id :: string] = true
+	session.data.EquippedCosmetics[Rules.cosmeticSlot(item)] = id :: string
+	publish(player)
+	task.spawn(save, player)
+	return true, `Bought {item.DisplayName}! It's equipped.`
+end
+
+-- Equips a cosmetic, or takes it off if it's already equipped.
+local function onEquipCosmetic(player: Player, id: unknown)
+	local session = sessions[player]
+	if not session or typeof(id) ~= "string" or not PlayerData.canUseCosmetic(player, id) then
+		return
+	end
+	if not Rules.throttle(lastCosmeticAt, player, os.clock(), EQUIP_COOLDOWN) then
+		return
+	end
+	if Rules.toggleCosmetic(session.data, id, true) then
+		publish(player)
+	end
+end
+
+-- Gadget shop purchase (Utility section). Returns (success, message).
+local function onBuyGadget(player: Player, id: unknown): (boolean, string)
+	local session = sessions[player]
+	if not session then
+		return false, "Your data is still loading."
+	end
+	local ok, problem = Rules.checkGadgetPurchase(session.data, id)
+	if not ok then
+		return false, problem :: string
+	end
+	local gadget = Gadgets[id :: string]
+	session.data.Points -= Rules.priceOf(gadget)
+	session.data.OwnedGadgets[id :: string] = true
+	session.data.EquippedGadget = id :: string
+	publish(player)
+	task.spawn(save, player)
+	return true, `Bought {gadget.DisplayName}! It's in your Utility slot for next round.`
+end
+
+-- Puts a gadget in the Utility slot ("" empties it).
+local function onEquipGadget(player: Player, id: unknown)
+	local session = sessions[player]
+	if not session or typeof(id) ~= "string" then
+		return
+	end
+	if id ~= "" and not PlayerData.canUseGadget(player, id) then
+		return
+	end
+	if session.data.EquippedGadget == id then
+		return
+	end
+	if not Rules.throttle(lastGadgetEquipAt, player, os.clock(), EQUIP_COOLDOWN) then
+		return
+	end
+	session.data.EquippedGadget = id
+	publish(player)
 end
 
 function PlayerData.addWin(player: Player)
@@ -519,6 +666,8 @@ function PlayerData.start()
 		lastEquipAt[player] = nil
 		lastTitleAt[player] = nil
 		roundUses[player] = nil
+		lastGadgetEquipAt[player] = nil
+		lastCosmeticAt[player] = nil
 	end)
 
 	-- When the server shuts down, save everyone before it closes.
@@ -551,6 +700,10 @@ function PlayerData.start()
 	Remotes.SetTitle.OnServerEvent:Connect(onSetTitle)
 	-- Server-to-client only; a listener drains anything a client sends.
 	Remotes.ProgressNotice.OnServerEvent:Connect(function() end)
+	Remotes.EquipGadget.OnServerEvent:Connect(onEquipGadget)
+	Remotes.BuyGadget.OnServerInvoke = onBuyGadget
+	Remotes.EquipCosmetic.OnServerEvent:Connect(onEquipCosmetic)
+	Remotes.BuyCosmetic.OnServerInvoke = onBuyCosmetic
 end
 
 return PlayerData

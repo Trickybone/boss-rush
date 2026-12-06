@@ -12,6 +12,7 @@ local ProgressionRules = require(ReplicatedStorage.Shared.ProgressionRules)
 local Effects = require(script.Parent.Effects)
 local DevMode = require(script.Parent.DevMode)
 local PlayerData = require(script.Parent.PlayerData)
+local CosmeticEffects = require(script.Parent.CosmeticEffects)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local Combat = {}
@@ -22,6 +23,11 @@ Combat.bossPlayer = nil :: Player?
 Combat.bossDef = nil :: any
 -- Set by BossAbilities: the boss can't attack until this os.clock() time.
 Combat.bossBusyUntil = 0
+
+-- Handlers called when a hit would kill a player, before it lands
+-- (Gadgets' Fake Death, Revive). One that returns true has dealt with the
+-- hit and set the health itself, so the damage is skipped.
+Combat.lethalHitHandlers = {} :: { (victim: Player, humanoid: Humanoid, amount: number) -> boolean }
 
 -- What each player did this round, for points. Reset by the round manager.
 export type Stats = { Damage: number, Healing: number, Kills: number }
@@ -35,6 +41,18 @@ local function statsFor(player: Player): Stats
 	end
 	return stats
 end
+
+-- Clears everyone's stats for a new round (and the RoundDamage attribute
+-- spectators use to find the top damage player).
+function Combat.resetStats()
+	Combat.stats = {}
+	for _, player in Players:GetPlayers() do
+		player:SetAttribute("RoundDamage", nil)
+	end
+end
+
+-- How far lobby players' shots go (studs): enough for the practice range.
+local LOBBY_RANGE = 120
 
 local lastFired: { [Player]: { [string]: number } } = {}
 
@@ -93,13 +111,32 @@ local function humanoidFromPart(part: Instance): Humanoid?
 	return nil
 end
 
+-- A hit on a lobby practice-range dummy (made by Lobby.luau): lobby
+-- players only, any time. It shows the hit marker but counts for nothing:
+-- no stats, points or kill feed.
+local function damagePractice(attacker: Player, humanoid: Humanoid, amount: number): boolean
+	if humanoid.Health <= 0 or not Rules.canHitPracticeTarget(teamName(attacker)) then
+		return false
+	end
+	local dealt = math.min(amount, humanoid.Health)
+	humanoid:TakeDamage(amount)
+	local root = humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root then
+		Remotes.HitConfirm:FireClient(attacker, root.Position + Vector3.new(0, 3, 0), math.ceil(dealt), humanoid.Health <= 0, false)
+	end
+	return true
+end
+
 -- Deals damage if the attacker is allowed to hurt this humanoid.
 -- Returns true if damage was dealt.
 function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): boolean
+	local model = humanoid.Parent
+	if model and model:GetAttribute("PracticeTarget") then
+		return damagePractice(attacker, humanoid, amount)
+	end
 	if not Combat.enabled or humanoid.Health <= 0 then
 		return false
 	end
-	local model = humanoid.Parent
 	local victim = Players:GetPlayerFromCharacter(model)
 	local victimName
 	local victimTeam: string?
@@ -128,22 +165,39 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	if model and model:FindFirstChildOfClass("ForceField") then
 		return false -- spawn protection
 	end
+	if victim and amount >= humanoid.Health then
+		for _, handler in Combat.lethalHitHandlers do
+			if handler(victim, humanoid, amount) then
+				return true -- absorbed: no damage, stats or kill
+			end
+		end
+	end
 	local dealt = math.min(amount, humanoid.Health)
 	humanoid:TakeDamage(amount)
 	local killed = humanoid.Health <= 0
 	local stats = statsFor(attacker)
-	stats.Damage += dealt
-	if victim then
-		-- Health Regen grows from damage taken (whole points, so the
-		-- Profile panel shows tidy numbers).
-		PlayerData.addSkillUses(victim, "Regen", math.floor(dealt))
+	-- A fighter's Decoy gadget pays the boss nothing: no damage points, no kill.
+	local isDecoy = model ~= nil and model:GetAttribute("Decoy") == true
+	if not isDecoy then
+		stats.Damage += dealt
+		attacker:SetAttribute("RoundDamage", math.floor(stats.Damage)) -- for spectators
+		if victim then
+			-- Health Regen grows from damage taken (whole points, so the
+			-- Profile panel shows tidy numbers).
+			PlayerData.addSkillUses(victim, "Regen", math.floor(dealt))
+		end
 	end
 	-- Minion kills don't count as kills (that would pay the boss-kill bonus)
 	-- and stay out of the kill feed so it doesn't fill up with them.
 	local isMinion = model ~= nil and model:GetAttribute("Minion") == true
-	if killed and not isMinion then
+	if killed and not isMinion and not isDecoy then
 		stats.Kills += 1
 		Remotes.KillFeed:FireAllClients(attacker.DisplayName, victimName, attacker == Combat.bossPlayer)
+		-- The attacker's kill effect (looks only), where the victim fell.
+		local victimRoot = model and model:FindFirstChild("HumanoidRootPart")
+		if victimRoot and victimRoot:IsA("BasePart") then
+			CosmeticEffects.killEffect(attacker, victimRoot.Position)
+		end
 	end
 
 	-- Hit marker and damage number for the attacker.
@@ -210,7 +264,9 @@ end
 
 -- Heals a teammate (not yourself). Returns true if it healed.
 function Combat.heal(healer: Player, humanoid: Humanoid, amount: number): boolean
-	if not Combat.enabled or humanoid.Health <= 0 then
+	-- Only round players heal (lobby players have weapons for the
+	-- practice range, but can't heal each other).
+	if not Combat.enabled or humanoid.Health <= 0 or not Rules.isRoundTeam(teamName(healer)) then
 		return false
 	end
 	local target = Players:GetPlayerFromCharacter(humanoid.Parent)
@@ -230,6 +286,22 @@ function Combat.heal(healer: Player, humanoid: Humanoid, amount: number): boolea
 	return true
 end
 
+-- What a shot ignores: the shooter, and for fighters their own team's
+-- Shield Walls and Decoys (made by Gadgets.luau), which only stop the
+-- boss's shots.
+local function shotFilter(player: Player, character: Model): { Instance }
+	local filter: { Instance } = { character }
+	if player ~= Combat.bossPlayer then
+		for _, name in { "GadgetWalls", "GadgetDecoys" } do
+			local folder = workspace:FindFirstChild(name)
+			if folder then
+				table.insert(filter, folder)
+			end
+		end
+	end
+	return filter
+end
+
 -- Tilts a direction randomly by up to `degrees`.
 local function spreadDirection(direction: Vector3, degrees: number): Vector3
 	if degrees <= 0 then
@@ -238,6 +310,16 @@ local function spreadDirection(direction: Vector3, degrees: number): Vector3
 	local spin = math.random() * math.pi * 2
 	local tilt = math.rad(math.random() * degrees)
 	return (CFrame.lookAt(Vector3.zero, direction) * CFrame.Angles(0, 0, spin) * CFrame.Angles(tilt, 0, 0)).LookVector
+end
+
+-- A fighter's weapon skin (Cosmetics.luau), or nil. It only recolours
+-- shots. The boss's attacks and heal beams keep their own colours, so
+-- everyone can still tell what a shot is.
+local function shotSkin(player: Player, def): any?
+	if player == Combat.bossPlayer or def.Kind == "Heal" then
+		return nil
+	end
+	return CosmeticEffects.weaponSkin(player)
 end
 
 -- Instant rays from the head toward the aim point (Hitscan and Heal kinds).
@@ -252,10 +334,11 @@ local function fireHitscan(player: Player, character: Model, def, target: Vector
 		return
 	end
 	local aim = offset.Unit
+	local skin = shotSkin(player, def)
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { character }
+	params.FilterDescendantsInstances = shotFilter(player, character)
 
 	for _ = 1, def.Pellets or 1 do
 		local direction = spreadDirection(aim, def.Spread or 0) * def.Range
@@ -272,7 +355,10 @@ local function fireHitscan(player: Player, character: Model, def, target: Vector
 
 		-- Tracer so everyone can see the shot.
 		local length = (hitPosition - origin).Magnitude
-		local tracer = Effects.part(def.TracerColor, 0.06)
+		local tracer = Effects.part(if skin then skin.Color else def.TracerColor, 0.06)
+		if skin then
+			tracer.Material = skin.Material
+		end
 		tracer.Size = Vector3.new(0.15, 0.15, length)
 		tracer.CFrame = CFrame.lookAt(origin, hitPosition) * CFrame.new(0, 0, -length / 2)
 		tracer.Parent = workspace
@@ -296,8 +382,13 @@ local function fireProjectile(player: Player, character: Model, root: BasePart, 
 		return
 	end
 	local direction = offset.Unit
+	local skin = shotSkin(player, def)
+	local color = if skin then skin.Color else def.Color
 
-	local ball = Effects.part(def.Color)
+	local ball = Effects.part(color)
+	if skin then
+		ball.Material = skin.Material
+	end
 	ball.Shape = Enum.PartType.Ball
 	ball.Size = Vector3.one * def.Size
 	ball.Position = origin
@@ -305,7 +396,9 @@ local function fireProjectile(player: Player, character: Model, root: BasePart, 
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { character, ball }
+	local filter = shotFilter(player, character)
+	table.insert(filter, ball)
+	params.FilterDescendantsInstances = filter
 
 	task.spawn(function()
 		local position = origin
@@ -323,18 +416,23 @@ local function fireProjectile(player: Player, character: Model, root: BasePart, 
 			ball.Position = position
 		end
 		ball:Destroy()
-		Effects.burst(position, def.Radius, def.Color)
+		Effects.burst(position, def.Radius, color)
 		Effects.sound("Explosion", position)
 		Combat.blast(player, position, def.Radius, def.Damage, def.Knockback, 15)
 	end)
 end
 
 local function onFireWeapon(player: Player, weaponName: unknown, target: unknown)
-	if not Combat.enabled or typeof(weaponName) ~= "string" then
+	if typeof(weaponName) ~= "string" then
 		return
 	end
-	if not Rules.isRoundTeam(teamName(player)) then
-		return -- lobby players aren't in the fight
+	-- Round players fire only while the round is on. Lobby players can fire
+	-- any time, but their shots only hurt practice-range dummies (see
+	-- Combat.damage), never a player.
+	local team = teamName(player)
+	local inFight = Combat.enabled and Rules.isRoundTeam(team)
+	if not (inFight or Rules.canHitPracticeTarget(team)) then
+		return
 	end
 	local character, _, root = Combat.aliveCharacter(player)
 	if not character then
@@ -357,6 +455,13 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 		end
 	elseif Weapons[weaponName] then
 		def = Weapons[weaponName]
+		if def and not inFight and def.Range then
+			-- Lobby practice: a short range, so lobby shots can't reach a
+			-- fight going on in an arena (they couldn't hurt anyone there,
+			-- but tracers and explosions would still show).
+			def = table.clone(def)
+			def.Range = math.min(def.Range, LOBBY_RANGE)
+		end
 	end
 	if not def then
 		return
