@@ -40,6 +40,15 @@
         },
         "VoteArena": {
           "$className": "RemoteEvent"
+        },
+        "UseGadget": {
+          "$className": "RemoteEvent"
+        },
+        "EquipGadget": {
+          "$className": "RemoteEvent"
+        },
+        "BuyGadget": {
+          "$className": "RemoteFunction"
         }
       },
       "ArenaVote": {

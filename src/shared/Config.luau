@@ -75,6 +75,14 @@ local Config = {
 		SoloDummies = 4, -- training dummies spawned for a solo round
 	},
 
+	-- Utility slot gadgets (the gadgets themselves are in Gadgets.luau).
+	Gadgets = {
+		Key = "G", -- key that uses the equipped gadget (hold it for the Medkit)
+		-- After a Flash Camera blind ends, the boss can't be blinded again
+		-- for this many seconds, so several cameras can't chain-blind it.
+		BlindImmunity = 6,
+	},
+
 	-- Light anti-cheat (MovementCheck.luau). Characters move on each
 	-- player's own device, so a cheater can teleport or fly. During a
 	-- round the server checks, every CheckInterval seconds:

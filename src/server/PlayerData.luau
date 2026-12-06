@@ -6,6 +6,8 @@
 --   Points          points to spend in the shop
 --   OwnedWeapons    comma-separated weapon names (what the shop shows)
 --   EquippedWeapon  the weapon you get next round
+--   OwnedGadgets    comma-separated gadget ids (Shared/Gadgets.luau)
+--   EquippedGadget  the gadget in your Utility slot ("" = none)
 -- Points and Wins also show on the leaderboard (leaderstats).
 --
 -- DataStores only work in a published game. In Studio you must also turn
@@ -21,6 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Weapons = require(Shared.Weapons)
+local Gadgets = require(Shared.Gadgets)
 local Rules = require(Shared.Rules)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -52,6 +55,7 @@ local sessions: { [Player]: Session } = {}
 -- When each player last changed their equipped weapon. Every change is
 -- sent to all clients (an attribute), so spamming it is rate limited.
 local lastEquipAt: { [Player]: number } = {}
+local lastGadgetEquipAt: { [Player]: number } = {}
 local EQUIP_COOLDOWN = 0.25
 
 -- The pure rules (default data, sanitising, shop checks) live in
@@ -86,6 +90,25 @@ function PlayerData.getEquipped(player: Player): string
 	return Config.StarterWeapon
 end
 
+-- Can the player use this gadget (owns it, or the Studio unlock is on)?
+function PlayerData.canUseGadget(player: Player, id: string): boolean
+	if Gadgets[id] == nil then
+		return false
+	end
+	local session = sessions[player]
+	return studioUnlockAll or (session ~= nil and session.data.OwnedGadgets[id] == true)
+end
+
+-- The gadget in the player's Utility slot, or nil for none.
+function PlayerData.getGadget(player: Player): string?
+	local session = sessions[player]
+	local id = session and session.data.EquippedGadget
+	if id and id ~= "" and PlayerData.canUseGadget(player, id) then
+		return id
+	end
+	return nil
+end
+
 -- Copies the data into attributes/leaderstats so the client can see it.
 local function publish(player: Player)
 	local session = sessions[player]
@@ -101,6 +124,15 @@ local function publish(player: Player)
 	table.sort(names)
 	player:SetAttribute("OwnedWeapons", table.concat(names, ","))
 	player:SetAttribute("EquippedWeapon", session.data.Equipped)
+	local gadgetIds = {}
+	for id in Gadgets do
+		if PlayerData.canUseGadget(player, id) then
+			table.insert(gadgetIds, id)
+		end
+	end
+	table.sort(gadgetIds)
+	player:SetAttribute("OwnedGadgets", table.concat(gadgetIds, ","))
+	player:SetAttribute("EquippedGadget", session.data.EquippedGadget)
 	player:SetAttribute("Points", session.data.Points)
 
 	local leaderstats = player:FindFirstChild("leaderstats")
@@ -217,6 +249,44 @@ local function onBuyWeapon(player: Player, name: unknown): (boolean, string)
 	return true, `Bought {name}! It's equipped for next round.`
 end
 
+-- Gadget shop purchase (Utility section). Returns (success, message).
+local function onBuyGadget(player: Player, id: unknown): (boolean, string)
+	local session = sessions[player]
+	if not session then
+		return false, "Your data is still loading."
+	end
+	local ok, problem = Rules.checkGadgetPurchase(session.data, id)
+	if not ok then
+		return false, problem :: string
+	end
+	local gadget = Gadgets[id :: string]
+	session.data.Points -= Rules.priceOf(gadget)
+	session.data.OwnedGadgets[id :: string] = true
+	session.data.EquippedGadget = id :: string
+	publish(player)
+	task.spawn(save, player)
+	return true, `Bought {gadget.DisplayName}! It's in your Utility slot for next round.`
+end
+
+-- Puts a gadget in the Utility slot ("" empties it).
+local function onEquipGadget(player: Player, id: unknown)
+	local session = sessions[player]
+	if not session or typeof(id) ~= "string" then
+		return
+	end
+	if id ~= "" and not PlayerData.canUseGadget(player, id) then
+		return
+	end
+	if session.data.EquippedGadget == id then
+		return
+	end
+	if not Rules.throttle(lastGadgetEquipAt, player, os.clock(), EQUIP_COOLDOWN) then
+		return
+	end
+	session.data.EquippedGadget = id
+	publish(player)
+end
+
 function PlayerData.addWin(player: Player)
 	local session = sessions[player]
 	if session then
@@ -250,6 +320,7 @@ function PlayerData.start()
 		save(player)
 		sessions[player] = nil
 		lastEquipAt[player] = nil
+		lastGadgetEquipAt[player] = nil
 	end)
 
 	-- When the server shuts down, save everyone before it closes.
@@ -279,6 +350,8 @@ function PlayerData.start()
 
 	Remotes.EquipWeapon.OnServerEvent:Connect(onEquipWeapon)
 	Remotes.BuyWeapon.OnServerInvoke = onBuyWeapon
+	Remotes.EquipGadget.OnServerEvent:Connect(onEquipGadget)
+	Remotes.BuyGadget.OnServerInvoke = onBuyGadget
 end
 
 return PlayerData

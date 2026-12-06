@@ -21,6 +21,11 @@ Combat.bossDef = nil :: any
 -- Set by BossAbilities: the boss can't attack until this os.clock() time.
 Combat.bossBusyUntil = 0
 
+-- Handlers called when a hit would kill a player, before it lands
+-- (Gadgets' Fake Death, Revive). One that returns true has dealt with the
+-- hit and set the health itself, so the damage is skipped.
+Combat.lethalHitHandlers = {} :: { (victim: Player, humanoid: Humanoid, amount: number) -> boolean }
+
 -- What each player did this round, for points. Reset by the round manager.
 export type Stats = { Damage: number, Healing: number, Kills: number }
 Combat.stats = {} :: { [Player]: Stats }
@@ -115,15 +120,26 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	if model and model:FindFirstChildOfClass("ForceField") then
 		return false -- spawn protection
 	end
+	if victim and amount >= humanoid.Health then
+		for _, handler in Combat.lethalHitHandlers do
+			if handler(victim, humanoid, amount) then
+				return true -- absorbed: no damage, stats or kill
+			end
+		end
+	end
 	local dealt = math.min(amount, humanoid.Health)
 	humanoid:TakeDamage(amount)
 	local killed = humanoid.Health <= 0
 	local stats = statsFor(attacker)
-	stats.Damage += dealt
+	-- A fighter's Decoy gadget pays the boss nothing: no damage points, no kill.
+	local isDecoy = model ~= nil and model:GetAttribute("Decoy") == true
+	if not isDecoy then
+		stats.Damage += dealt
+	end
 	-- Minion kills don't count as kills (that would pay the boss-kill bonus)
 	-- and stay out of the kill feed so it doesn't fill up with them.
 	local isMinion = model ~= nil and model:GetAttribute("Minion") == true
-	if killed and not isMinion then
+	if killed and not isMinion and not isDecoy then
 		stats.Kills += 1
 		Remotes.KillFeed:FireAllClients(attacker.DisplayName, victimName, attacker == Combat.bossPlayer)
 	end
@@ -212,6 +228,17 @@ function Combat.heal(healer: Player, humanoid: Humanoid, amount: number): boolea
 	return true
 end
 
+-- What a shot ignores: the shooter, and for fighters their own team's
+-- Shield Walls (made by Gadgets.luau), which only stop the boss's shots.
+local function shotFilter(player: Player, character: Model): { Instance }
+	local filter: { Instance } = { character }
+	local walls = workspace:FindFirstChild("GadgetWalls")
+	if walls and player ~= Combat.bossPlayer then
+		table.insert(filter, walls)
+	end
+	return filter
+end
+
 -- Tilts a direction randomly by up to `degrees`.
 local function spreadDirection(direction: Vector3, degrees: number): Vector3
 	if degrees <= 0 then
@@ -237,7 +264,7 @@ local function fireHitscan(player: Player, character: Model, def, target: Vector
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { character }
+	params.FilterDescendantsInstances = shotFilter(player, character)
 
 	for _ = 1, def.Pellets or 1 do
 		local direction = spreadDirection(aim, def.Spread or 0) * def.Range
@@ -287,7 +314,9 @@ local function fireProjectile(player: Player, character: Model, root: BasePart, 
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { character, ball }
+	local filter = shotFilter(player, character)
+	table.insert(filter, ball)
+	params.FilterDescendantsInstances = filter
 
 	task.spawn(function()
 		local position = origin
