@@ -4,7 +4,8 @@
 -- touches damage, health or speed.
 --
 --   Trail       a Trail on your character, added every time you spawn
---   WeaponSkin  Combat asks weaponSkin() when it draws your shots
+--   WeaponSkin  Combat asks weaponSkin() when it draws your shots, and
+--               skinTool() recolours the `Skinnable` parts of your gun model
 --   BossSkin    RoundManager calls applyBossSkin() when you become a boss
 --   KillEffect  Combat calls killEffect() when your hit is a kill
 
@@ -13,6 +14,7 @@ local RunService = game:GetService("RunService")
 
 local PlayerData = require(script.Parent.PlayerData)
 local Effects = require(script.Parent.Effects)
+local Weapons = require(game:GetService("ReplicatedStorage").Shared.Weapons)
 
 local CosmeticEffects = {}
 
@@ -95,12 +97,50 @@ local function watchPlayer(player: Player)
 		if shownTrail[player] ~= (item or false) then
 			applyTrail(player)
 		end
+		CosmeticEffects.reskinWeapons(player)
 	end)
 end
 
 -- The weapon skin a fighter has equipped (its Cosmetics.luau entry), or nil.
 function CosmeticEffects.weaponSkin(player: Player): any?
 	return PlayerData.getCosmetic(player, "WeaponSkin")
+end
+
+-- What each Skinnable weapon part looked like before a skin, so taking a
+-- skin off restores it. Weak keys: destroyed parts drop out by themselves.
+local originalLook = setmetatable({}, { __mode = "k" }) :: { [BasePart]: { Color: Color3, Material: Enum.Material } }
+
+-- Recolours the `Skinnable = true` parts of a weapon tool's model with the
+-- owner's equipped weapon skin (or restores them if there is none). Heal
+-- weapons keep their look, like their beams (see Combat's shotSkin). Looks
+-- only: the stats never see this.
+function CosmeticEffects.skinTool(player: Player, tool: Tool)
+	local def = Weapons[tool.Name]
+	local item = if def and def.Kind ~= "Heal" then CosmeticEffects.weaponSkin(player) else nil
+	for _, part in tool:GetDescendants() do
+		if part:IsA("BasePart") and part:GetAttribute("Skinnable") == true then
+			local original = originalLook[part]
+			if not original then
+				original = { Color = part.Color, Material = part.Material }
+				originalLook[part] = original
+			end
+			part.Color = if item then item.Color else original.Color
+			part.Material = if item then item.Material else original.Material
+		end
+	end
+end
+
+-- Re-skins every weapon the player holds (after equipping a skin in the shop).
+function CosmeticEffects.reskinWeapons(player: Player)
+	for _, holder in { player.Character, player:FindFirstChildOfClass("Backpack") } do
+		if holder then
+			for _, child in holder:GetChildren() do
+				if child:IsA("Tool") and Weapons[child.Name] then
+					CosmeticEffects.skinTool(player, child)
+				end
+			end
+		end
+	end
 end
 
 -- Recolours a new boss if its player has a skin for that boss. `highlight`

@@ -537,7 +537,7 @@ function Lobby.giveWeapon(player: Player)
 			end
 		end
 	end
-	local tool = Combat.makeTool(name, def.Description)
+	local tool = Combat.makeWeaponTool(player, name, def.Description)
 	tool.Parent = backpack
 end
 
