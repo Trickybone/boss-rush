@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local SoundPlayer = require(script.Parent.SoundPlayer)
 local HowToPlay = require(script.Parent.HowToPlay)
+local Animations = require(script.Parent.Animations)
 local Responsive = require(script.Parent.Responsive)
 local Theme = require(script.Parent.UI.Theme)
 local Components = require(script.Parent.UI.Components)
@@ -116,6 +117,45 @@ local function buildRow(content: Frame, slider: Slider, order: number)
 	set(slider.percent)
 end
 
+-- An On/Off row: the name, a short hint, then one button that flips and
+-- shows the state (green = on).
+local function buildToggleRow(
+	content: Frame,
+	label: string,
+	hint: string,
+	get: () -> boolean,
+	set: (boolean) -> (),
+	order: number
+)
+	local row = Instance.new("Frame")
+	row.LayoutOrder = order
+	row.Size = UDim2.new(1, 0, 0, 0)
+	row.AutomaticSize = Enum.AutomaticSize.Y
+	row.BackgroundTransparency = 1
+	row.Parent = content
+	Components.list(row, Theme.Spacing.xs)
+
+	Components.label(row, label, "label")
+	local hintLabel = Components.label(row, hint, "small", "Muted")
+	hintLabel.LayoutOrder = 2
+
+	local button = Components.button(row, "", { height = 40 })
+	button.LayoutOrder = 3
+	local function refresh()
+		local on = get()
+		button.Text = if on then "On" else "Off"
+		-- BgToken makes the button's hover colour follow the new colour.
+		local token = if on then "Good" else "Raised"
+		button:SetAttribute("BgToken", token)
+		Theme.register(button, "BackgroundColor3", token)
+	end
+	button.Activated:Connect(function()
+		set(not get())
+		refresh()
+	end)
+	refresh()
+end
+
 function Settings.start()
 	-- One above the How to play screen (same layer) so Settings is in front
 	-- if both are open.
@@ -127,11 +167,20 @@ function Settings.start()
 	local panel = Components.panel(gui, {
 		name = "SettingsPanel",
 		title = "Settings",
-		size = UDim2.new(0, 320, 0, 250), -- fits even a small phone (667×375)
+		size = UDim2.new(0, 320, 0, 320), -- fits even a small phone (667×375)
 	})
 
 	buildRow(panel.content, { label = "Music", group = SoundPlayer.musicGroup, percent = 100 }, 1)
 	buildRow(panel.content, { label = "Sound effects", group = SoundPlayer.effectsGroup, percent = 100 }, 2)
+
+	buildToggleRow(
+		panel.content,
+		"Combat stance",
+		"Face your aim and strafe with a weapon.",
+		Animations.isStanceEnabled,
+		Animations.setStanceEnabled,
+		3
+	)
 
 	openButton.Activated:Connect(function()
 		panel.frame.Visible = not panel.frame.Visible
