@@ -112,7 +112,16 @@ function Arenas.load(arena: Arena): Model?
 	end
 	local clone = arena.model:Clone()
 	if not clone then
-		return nil -- Archivable turned off on the Model: it can't be cloned
+		warn(`Arena "{arena.id}" can't be cloned: turn Archivable on for its Model.`)
+		return nil
+	end
+	-- Parts with Archivable off are left out of a clone, so check the
+	-- copy still has its spawns.
+	local spawns = clone:FindFirstChild("Spawns")
+	if not (spawns and hasSpawn(spawns, "Boss") and hasSpawn(spawns, "Players")) then
+		warn(`Arena "{arena.id}": its Spawns parts weren't cloned. Turn Archivable on for them.`)
+		clone:Destroy()
+		return nil
 	end
 	-- Our own Folder, so an arena's name can never clash with something
 	-- else in Workspace (such as "Lobby" or "Spawns").

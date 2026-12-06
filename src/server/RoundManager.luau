@@ -446,6 +446,7 @@ local function loop()
 			if not voteOk then
 				warn("Arena vote failed:", arena)
 				arena = nil
+				Arenas.unload() -- in case it failed after loading the arena
 			end
 			currentArena = arena
 			MovementCheck.setArena(arena) -- the anti-cheat's arena bounds
