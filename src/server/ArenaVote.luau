@@ -116,7 +116,8 @@ function ArenaVote.open()
 		value.Parent = VoteFolder
 	end
 
-	votingOpen = #arenas >= 2 -- with one arena (or none) there's nothing to vote on
+	-- With one arena (or none) there's nothing to vote on.
+	votingOpen = #arenas >= 2
 	ReplicatedStorage:SetAttribute("ArenaVoting", votingOpen)
 	publishNext()
 end

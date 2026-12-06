@@ -148,6 +148,9 @@ function commands.Heal(player)
 	if not humanoid or humanoid.Health <= 0 then
 		return "You need to be alive to heal."
 	end
+	if player:GetAttribute("Downed") then
+		return "You're downed: a teammate has to revive you."
+	end
 	humanoid.Health = humanoid.MaxHealth
 	return "Healed to full."
 end
@@ -155,6 +158,26 @@ end
 function commands.GivePoints(player)
 	PlayerData.addPoints(player, 1000)
 	return "+1000 points."
+end
+
+-- Progression testing.
+function commands.GiveExp(player)
+	return PlayerData.devAddExp(player, 500)
+end
+
+function commands.NextDay(player)
+	return PlayerData.devNextDay(player)
+end
+
+-- A boss win for the boss picked in "Next boss" (or a random one).
+function commands.AddBossWin(player)
+	local folder = Shared.Bosses
+	local bossId = DevMode.bossType
+	if bossId == "" then
+		local modules = folder:GetChildren()
+		bossId = modules[math.random(1, #modules)].Name
+	end
+	return PlayerData.devAddBossWin(player, bossId)
 end
 
 function commands.StartNow()

@@ -78,8 +78,17 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
 
 ## Later
 
+- [ ] **Utility slot gadgets** (Code) [ready for review: claude/gadgets-9303a1]
+  Seven gadgets bought in the shop's Utility section and used with G: Medkit,
+  Blink Device, Jet Boots, Flash Camera, Decoy, Fake Death, Shield Wall.
+
 - [ ] **Global leaderboard** (Code): top wins across all servers (OrderedDataStore).
-- [ ] **Daily login reward** (Code): bonus points once per day.
+- [x] **Daily login reward** (Code): bonus points once per day, with a
+  streak. [ready for review: claude/progression-972725]. Needs a check in
+  the published game (DataStores).
+- [ ] **Player progression** (Code) [ready for review: claude/progression-972725]
+  EXP and levels (HUD, leaderboard), skills that grow with use, weapon bonus
+  stats rolled by rarity, boss mastery titles, Profile panel (★ / P).
 - [ ] **Cosmetics shop** (Code): boss skins / trails to spend points on once
-  players own every weapon.
+  players own every weapon. [ready for review: claude/cosmetics-e90df5]
 - [ ] **Game Pass: double points** (Code + You).

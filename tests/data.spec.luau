@@ -187,3 +187,78 @@ for name, sound in Sounds do
 		end
 	end)
 end
+
+-- Round features ------------------------------------------------------------
+
+local Callouts = game.load("Shared/Callouts")
+local Hazards = game.load("Shared/Hazards")
+local SupplyDrops = game.load("Shared/SupplyDrops")
+
+-- Hazard Kinds the server knows: every `function kinds.X` in Hazards.luau.
+local hazardKinds = {}
+for kind in string.gmatch(game.readSource("server/Hazards.luau"), "function kinds%.([%w_]+)") do
+	hazardKinds[kind] = true
+end
+
+testkit.group("Round config")
+
+test("round feature settings are positive numbers", function()
+	for key, value in Config.Rounds do
+		if typeof(value) ~= "boolean" then
+			expect.positive(value, `Config.Rounds.{key}`)
+		end
+	end
+	expect.type(Config.BossQueue, "boolean", "Config.BossQueue")
+	expect.positive(Config.BossQueuePerRound, "Config.BossQueuePerRound")
+	expect.truthy(Config.Rounds.ReviveHealth <= 1, "ReviveHealth is a share of max health (at most 1)")
+end)
+
+test("the boss queue is off by default (random boss is the owner's rule)", function()
+	expect.equal(Config.BossQueue, false, "Config.BossQueue")
+end)
+
+testkit.group("Callouts")
+
+test("1 to 8 messages, each with text", function()
+	expect.truthy(#Callouts >= 1 and #Callouts <= 8, "between 1 and 8 callouts")
+	for i, callout in Callouts do
+		expect.type(callout.Text, "string", `Callouts[{i}].Text`)
+		if callout.Color ~= nil then
+			expect.type(callout.Color, "Color3", `Callouts[{i}].Color`)
+		end
+	end
+end)
+
+testkit.group("Hazards")
+
+test("found the hazard Kinds in Hazards.luau", function()
+	expect.truthy(next(hazardKinds) ~= nil, "at least one `function kinds.X`")
+end)
+
+test("every hazard has a known Kind and sensible numbers", function()
+	for name, hazard in Hazards do
+		expect.truthy(hazardKinds[hazard.Kind], `Hazards.{name}.Kind "{hazard.Kind}" is handled`)
+		for _, key in { "Interval", "Warning", "Radius", "Damage" } do
+			expect.positive(hazard[key], `Hazards.{name}.{key}`)
+		end
+		expect.type(hazard.Color, "Color3", `Hazards.{name}.Color`)
+		expect.truthy(not string.find(name, ","), `Hazards.{name} has no comma (the attribute list uses commas)`)
+		if hazard.Sound then
+			expect.truthy(Sounds[hazard.Sound], `Hazards.{name}.Sound "{hazard.Sound}" is in Sounds.luau`)
+		end
+	end
+end)
+
+testkit.group("SupplyDrops")
+
+test("every item has a name, a weight and does something", function()
+	expect.truthy(#SupplyDrops > 0, "at least one item")
+	for i, item in SupplyDrops do
+		expect.type(item.Name, "string", `SupplyDrops[{i}].Name`)
+		expect.positive(item.Weight, `SupplyDrops[{i}].Weight`)
+		expect.truthy(item.Heal or item.Damage or item.Speed, `SupplyDrops[{i}] heals or boosts`)
+		if item.Damage or item.Speed then
+			expect.positive(item.Duration, `SupplyDrops[{i}].Duration`)
+		end
+	end
+end)

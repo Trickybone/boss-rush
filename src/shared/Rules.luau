@@ -8,6 +8,9 @@
 local Config = require(script.Parent.Config)
 local Weapons = require(script.Parent.Weapons)
 local Rarities = require(script.Parent.Rarities)
+local ProgressionRules = require(script.Parent.ProgressionRules)
+local Gadgets = require(script.Parent.Gadgets)
+local Cosmetics = require(script.Parent.Cosmetics)
 
 local Rules = {}
 
@@ -16,7 +19,16 @@ export type Data = {
 	Points: number,
 	Owned: { [string]: boolean },
 	Equipped: string,
+	OwnedGadgets: { [string]: boolean }, -- gadget ids (Gadgets.luau)
+	EquippedGadget: string, -- "" = no gadget
 	Wins: number,
+	-- EXP, skills, weapon bonuses, boss mastery, daily streak
+	-- (see ProgressionRules.luau).
+	Progress: ProgressionRules.Progress,
+	-- Cosmetics owned (ids from Cosmetics.luau) and the one equipped in
+	-- each slot (see Rules.cosmeticSlot).
+	Cosmetics: { [string]: boolean },
+	EquippedCosmetics: { [string]: string },
 }
 
 -- What Combat counts for each player during a round.
@@ -35,7 +47,12 @@ function Rules.defaultData(): Data
 		Points = 0,
 		Owned = { [Config.StarterWeapon] = true },
 		Equipped = Config.StarterWeapon,
+		OwnedGadgets = {},
+		EquippedGadget = "",
 		Wins = 0,
+		Progress = ProgressionRules.defaultProgress(),
+		Cosmetics = {},
+		EquippedCosmetics = {},
 	}
 end
 
@@ -55,12 +72,24 @@ function Rules.sanitize(raw: any): Data
 	if typeof(raw.Equipped) == "string" and data.Owned[raw.Equipped] then
 		data.Equipped = raw.Equipped
 	end
+	if typeof(raw.OwnedGadgets) == "table" then
+		for id, owned in raw.OwnedGadgets do
+			if owned == true and Gadgets[id] then
+				data.OwnedGadgets[id] = true
+			end
+		end
+	end
+	if typeof(raw.EquippedGadget) == "string" and data.OwnedGadgets[raw.EquippedGadget] then
+		data.EquippedGadget = raw.EquippedGadget
+	end
 	if typeof(raw.Wins) == "number" then
 		data.Wins = math.max(0, math.floor(raw.Wins))
 	end
 	if typeof(raw.Points) == "number" then
 		data.Points = math.max(0, math.floor(raw.Points))
 	end
+	data.Progress = ProgressionRules.sanitize(raw.Progress, data.Owned)
+	Rules.sanitizeCosmetics(raw, data)
 	return data
 end
 
@@ -80,11 +109,34 @@ function Rules.checkPurchase(data: Data, name: unknown): (boolean, string?)
 	return true, nil
 end
 
+-- Can this player buy the gadget? `id` comes from the client. Returns
+-- true, or false and a message for the player.
+function Rules.checkGadgetPurchase(data: Data, id: unknown): (boolean, string?)
+	if typeof(id) ~= "string" or Gadgets[id] == nil then
+		return false, "That gadget doesn't exist."
+	end
+	if data.OwnedGadgets[id] then
+		return false, "You already own that."
+	end
+	local price = Rules.priceOf(Gadgets[id])
+	if data.Points < price then
+		return false, `You need {price - data.Points} more points.`
+	end
+	return true, nil
+end
+
 -- Points a player earned this round, and a readable breakdown.
 -- `activeSeconds` is how long the fight lasted (nil = a full round). A
--- round shorter than Config.Points.MinRoundTime pays no "played" or "win"
--- bonus, so resetting at the start of every round can't farm points.
-function Rules.roundPoints(stats: Stats?, isBoss: boolean, won: boolean, activeSeconds: number?): (number, string)
+-- round shorter than Config.Points.MinRoundTime pays no "played", "win",
+-- "MVP" or boss-time bonus, so resetting at the start of every round
+-- can't farm points. `isMvp`: this player was the round's MVP.
+function Rules.roundPoints(
+	stats: Stats?,
+	isBoss: boolean,
+	won: boolean,
+	activeSeconds: number?,
+	isMvp: boolean?
+): (number, string)
 	local s = stats or { Damage = 0, Healing = 0, Kills = 0 }
 	local rules = Config.Points
 	local total = 0
@@ -109,8 +161,24 @@ function Rules.roundPoints(stats: Stats?, isBoss: boolean, won: boolean, activeS
 		if won then
 			add("win", rules.WinBonus)
 		end
+		if isMvp then
+			add("MVP", rules.MVPBonus or 0)
+		end
+		if isBoss and s.Damage > 0 then
+			-- The boss earns more for playing: per minute of fighting (only
+			-- if it actually fought, so an idle boss doesn't get it).
+			local seconds = math.min(activeSeconds or Config.RoundTime, Config.RoundTime)
+			add("boss time", seconds / 60 * (rules.BossPerMinute or 0))
+		end
 	end
 	return total, table.concat(parts, ", ")
+end
+
+-- Does a won round count as a win (Wins, boss mastery)? Not if the fight
+-- was shorter than Config.Points.MinRoundTime, so two accounts can't farm
+-- wins and mastery titles by resetting the moment a round starts.
+function Rules.countsAsWin(activeSeconds: number): boolean
+	return activeSeconds >= (Config.Points.MinRoundTime or 0)
 end
 
 -- Teams -------------------------------------------------------------------
@@ -126,6 +194,13 @@ end
 -- DummyTeam attribute as their team.)
 function Rules.isEnemy(attackerTeam: string?, victimTeam: string?): boolean
 	return Rules.isRoundTeam(attackerTeam) and Rules.isRoundTeam(victimTeam) and attackerTeam ~= victimTeam
+end
+
+-- Can someone on `attackerTeam` hit a practice-range dummy in the lobby?
+-- Only lobby players: the range is for trying weapons between rounds, and
+-- its hits never count for points (Combat.damage skips stats for them).
+function Rules.canHitPracticeTarget(attackerTeam: string?): boolean
+	return attackerTeam == "Lobby"
 end
 
 -- Rate limit ---------------------------------------------------------------
@@ -229,6 +304,305 @@ function Rules.pickArena(votes: { [any]: string }, arenaIds: { string }, roll: (
 		end
 	end
 	return leaders[math.clamp(roll(#leaders), 1, #leaders)]
+end
+
+-- Round stats and MVP -----------------------------------------------------
+
+-- How well someone played, for picking the MVP: damage, healing and
+-- kills (a kill is worth 100 damage).
+function Rules.mvpScore(stats: Stats?): number
+	if not stats then
+		return 0
+	end
+	return stats.Damage + stats.Healing + stats.Kills * 100
+end
+
+-- The MVP: the entry with the best mvpScore (the first one on a tie).
+-- `entries` is a list of { key = any, stats = Stats }. Nil if nobody
+-- scored anything.
+function Rules.pickMvp(entries: { { key: any, stats: Stats? } }): any
+	local bestKey, bestScore = nil, 0
+	for _, entry in entries do
+		local score = Rules.mvpScore(entry.stats)
+		if score > bestScore then
+			bestKey, bestScore = entry.key, score
+		end
+	end
+	return bestKey
+end
+
+-- The live damage meter: the `count` entries with the most damage, most
+-- first (ties by name, so the list doesn't flicker). Entries with no
+-- damage are left out. `entries` is a list of { name = string, damage = number }.
+function Rules.topDamage(entries: { { name: string, damage: number } }, count: number): { { name: string, damage: number } }
+	local list = {}
+	for _, entry in entries do
+		if typeof(entry.damage) == "number" and entry.damage > 0 then
+			table.insert(list, entry)
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.damage ~= b.damage then
+			return a.damage > b.damage
+		end
+		return a.name < b.name
+	end)
+	local top = {}
+	for i = 1, math.min(count, #list) do
+		top[i] = list[i]
+	end
+	return top
+end
+
+-- Last Human ---------------------------------------------------------------
+
+-- The Last Human: the one fighter still standing, but only in a round that
+-- started with at least two fighters. `standing` lists the fighters who
+-- are alive and not downed. Nil when there's no Last Human.
+function Rules.lastHuman(standing: { any }, fightersAtStart: number): any
+	if fightersAtStart >= 2 and #standing == 1 then
+		return standing[1]
+	end
+	return nil
+end
+
+-- Buffs: the combined multipliers of every active buff (each a table with
+-- optional Damage and Speed multipliers). Junk values count as 1, and the
+-- result is kept between 0.25 and 4 so a data typo can't break a round.
+function Rules.combineBuffs(buffs: { [any]: { Damage: number?, Speed: number? } }): (number, number)
+	local damage, speed = 1, 1
+	for _, buff in buffs do
+		local d, s = buff.Damage, buff.Speed
+		if typeof(d) == "number" and d == d and d > 0 then
+			damage *= d
+		end
+		if typeof(s) == "number" and s == s and s > 0 then
+			speed *= s
+		end
+	end
+	return math.clamp(damage, 0.25, 4), math.clamp(speed, 0.25, 4)
+end
+
+-- Revives ------------------------------------------------------------------
+
+-- Did someone really hold the revive button? `started` is when the server
+-- saw the hold begin (nil = it never did), `now` the current time and
+-- `holdTime` the prompt's HoldDuration. A little slack for network lag.
+function Rules.heldLongEnough(started: number?, now: number, holdTime: number): boolean
+	return started ~= nil and now - started >= holdTime * 0.8
+end
+
+-- Callouts -----------------------------------------------------------------
+
+-- Is `choice` (sent by a client, so it can be anything) the number of one
+-- of the `count` callout messages?
+function Rules.isValidCallout(choice: unknown, count: number): boolean
+	return typeof(choice) == "number" and choice == math.floor(choice) and choice >= 1 and choice <= count
+end
+
+-- Supply drops and hazards --------------------------------------------------
+
+-- Picks one item from a list of tables with a Weight (a missing or bad
+-- Weight counts as 0). `roll` is a number from 0 up to (not including) 1
+-- (the game passes math.random(); tests pass a fixed one). Nil for an
+-- empty list or all-zero weights.
+function Rules.pickWeighted<T>(items: { T }, roll: number): T?
+	local total = 0
+	local function weightOf(item: any): number
+		local w = item.Weight
+		return if typeof(w) == "number" and w == w and w > 0 then w else 0
+	end
+	for _, item in items do
+		total += weightOf(item)
+	end
+	if total <= 0 then
+		return nil
+	end
+	local target = math.clamp(roll, 0, 0.999999) * total
+	for _, item in items do
+		target -= weightOf(item)
+		if target < 0 then
+			return item
+		end
+	end
+	return nil
+end
+
+-- The hazards an arena turns on: its "Hazards" attribute is a list of
+-- names separated by commas. Names not in `known` (Shared/Hazards) are
+-- skipped, and each name counts once. Anything that isn't a string = none.
+function Rules.parseHazards(attribute: unknown, known: { [string]: any }): { string }
+	local list = {}
+	if typeof(attribute) ~= "string" then
+		return list
+	end
+	for name in string.gmatch(attribute :: string, "[^,]+") do
+		name = string.match(name, "^%s*(.-)%s*$") :: string
+		if known[name] and not table.find(list, name) then
+			table.insert(list, name)
+		end
+	end
+	return list
+end
+
+-- Boss pick ----------------------------------------------------------------
+
+-- Picks the next boss from `candidates` (a list; usually Players).
+-- Never `lastBoss` twice in a row when there's someone else.
+-- `queue` (only when Config.BossQueue is on) maps candidates to their
+-- queue points: the most points wins. Without a queue it's random.
+-- `roll(n)` returns a whole number from 1 to n (math.random in the game).
+function Rules.pickBoss(candidates: { any }, lastBoss: any, queue: { [any]: number }?, roll: (number) -> number): any
+	local pool = {}
+	for _, candidate in candidates do
+		if candidate ~= lastBoss then
+			table.insert(pool, candidate)
+		end
+	end
+	if #pool == 0 then
+		pool = table.clone(candidates)
+	end
+	if #pool == 0 then
+		return nil
+	end
+	if queue then
+		local best = -math.huge
+		local leaders = {}
+		for _, candidate in pool do
+			local points = queue[candidate] or 0
+			if points > best then
+				best = points
+				leaders = { candidate }
+			elseif points == best then
+				table.insert(leaders, candidate)
+			end
+		end
+		pool = leaders
+	end
+	return pool[math.clamp(roll(#pool), 1, #pool)]
+end
+
+-- After a round with the boss queue on: every player who fought (not the
+-- boss) gains `perRound` points; the boss goes back to 0. Changes `queue`.
+function Rules.updateQueue(queue: { [any]: number }, fighters: { any }, boss: any, perRound: number)
+	for _, fighter in fighters do
+		queue[fighter] = (queue[fighter] or 0) + perRound
+	end
+	queue[boss] = 0
+end
+
+-- Gadgets ----------------------------------------------------------------
+-- The maths behind the Utility slot (src/server/Gadgets.luau).
+
+-- Fuel after `elapsed` seconds of recharging at `regen` per second,
+-- never above `max`. Bad numbers (NaN, negative time) change nothing.
+function Rules.regenFuel(fuel: number, max: number, regen: number, elapsed: number): number
+	if not (elapsed > 0) or not (regen > 0) then
+		return math.clamp(fuel, 0, max)
+	end
+	return math.clamp(fuel + regen * elapsed, 0, max)
+end
+
+-- Spends `cost` fuel if there's enough. Returns whether it was spent and
+-- the fuel left.
+function Rules.spendFuel(fuel: number, cost: number): (boolean, number)
+	if fuel >= cost then
+		return true, fuel - cost
+	end
+	return false, fuel
+end
+
+-- A flat (sideways) unit direction from a client value, or nil if it's
+-- junk: not a Vector3, NaN, or (almost) straight up or down.
+function Rules.flatDirection(value: unknown): Vector3?
+	if not Rules.isPosition(value) then
+		return nil
+	end
+	local v = value :: Vector3
+	local flat = Vector3.new(v.X, 0, v.Z)
+	if flat.Magnitude < 0.01 then
+		return nil
+	end
+	return flat.Unit
+end
+
+-- Can the boss be blinded right now? Not while already blinded, and not
+-- during the immunity after a blind (so several Flash Cameras can't keep
+-- the boss blind for the whole round). Times are in seconds.
+function Rules.canBlind(now: number, blindedUntil: number, immuneUntil: number): boolean
+	return now >= blindedUntil and now >= immuneUntil
+end
+
+-- Does Fake Death save this player from a hit of `amount` damage?
+-- Only a hit that would kill (health drops to 0 or below), and only if
+-- it hasn't been used this round.
+function Rules.fakeDeathSaves(health: number, amount: number, ready: boolean): boolean
+	return ready and health > 0 and amount >= health
+end
+
+-- Cosmetics -----------------------------------------------------------------
+-- Looks bought in the shop's Cosmetics tab (data in Cosmetics.luau). They
+-- never change stats. Ids come from clients, so every check here treats
+-- them as untrusted.
+
+-- Which slot a cosmetic goes in: one per category, except boss skins,
+-- which get one slot per boss ("BossSkin:Brute").
+function Rules.cosmeticSlot(item: any): string
+	if item.Category == "BossSkin" then
+		return `BossSkin:{item.Boss}`
+	end
+	return item.Category
+end
+
+-- Fills `data` with the valid cosmetics in `raw` (saved data): drops
+-- removed or unknown ids, and equipped items that aren't owned or sit in
+-- the wrong slot.
+function Rules.sanitizeCosmetics(raw: any, data: Data)
+	if typeof(raw.Cosmetics) == "table" then
+		for id, owned in raw.Cosmetics do
+			if owned == true and typeof(id) == "string" and Cosmetics[id] then
+				data.Cosmetics[id] = true
+			end
+		end
+	end
+	if typeof(raw.EquippedCosmetics) == "table" then
+		for slot, id in raw.EquippedCosmetics do
+			if typeof(id) == "string" and data.Cosmetics[id] and Rules.cosmeticSlot(Cosmetics[id]) == slot then
+				data.EquippedCosmetics[slot] = id
+			end
+		end
+	end
+end
+
+-- Can this player buy the cosmetic? Returns true, or false and a message.
+function Rules.checkCosmeticPurchase(data: Data, id: unknown): (boolean, string?)
+	if typeof(id) ~= "string" or Cosmetics[id] == nil then
+		return false, "That item doesn't exist."
+	end
+	if data.Cosmetics[id] then
+		return false, "You already own that."
+	end
+	local price = Cosmetics[id].Price
+	if data.Points < price then
+		return false, `You need {price - data.Points} more points.`
+	end
+	return true, nil
+end
+
+-- Equips the cosmetic in its slot, or takes it off if it's already
+-- equipped there. `canUse` is true if the player owns it (or Studio
+-- unlocks everything). Returns true if anything changed.
+function Rules.toggleCosmetic(data: Data, id: unknown, canUse: boolean): boolean
+	if typeof(id) ~= "string" or Cosmetics[id] == nil or not canUse then
+		return false
+	end
+	local slot = Rules.cosmeticSlot(Cosmetics[id])
+	if data.EquippedCosmetics[slot] == id then
+		data.EquippedCosmetics[slot] = nil
+	else
+		data.EquippedCosmetics[slot] = id
+	end
+	return true
 end
 
 return Rules

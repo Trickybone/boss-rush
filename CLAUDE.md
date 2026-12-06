@@ -20,9 +20,9 @@ time, and ask for a screenshot when unsure where something is in Studio's UI
 
 | Folder | Goes to | Contents |
 |---|---|---|
-| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `PlayerData` (DataStore, shop), `Lobby`, `MovementCheck` (light anti-cheat: teleports, leaving the arena), `DevMode` (dev tools, server-checked) |
-| `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel` |
-| `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Rarities`, `Sounds`, `Bosses/*` |
+| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `Gadgets` (Utility slot gadgets), `PlayerData` (DataStore, weapon and cosmetics shop, progression: EXP, skills, weapon bonuses, mastery, daily reward), `Skills` (Move Speed and Health Regen skills), `CosmeticEffects` (shows equipped cosmetics), `Lobby`, `MovementCheck` (light anti-cheat: teleports, leaving the arena), `DevMode` (dev tools, server-checked). Round features: `RoundStats` (damage meter, end-of-round stats, MVP, points), `Buffs` (damage/speed boosts), `LastHuman`, `Revive` (downed players), `Callouts`, `Hazards` (arena hazards), `SupplyDrops` |
+| `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `GadgetInput` (gadget button, G key, blind flash), `GadgetShop` (shop's Utility rows), `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `Profile` (level, skills, mastery, titles; progress notes), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel`, `DamageMeter`, `RoundStatsScreen`, `CalloutWheel` (hold Q), `ReviveUI`, `Enrage` (screen shake) |
+| `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Gadgets`, `Rarities`, `Cosmetics`, `Sounds`, `Bosses/*`, `Progression` (levels, skills, bonus stats, daily rewards: data), `Rules` + `ProgressionRules` (pure maths), `Callouts`, `Hazards`, `SupplyDrops` (round-feature data) |
 | `src/character` | StarterCharacterScripts | disables health regen |
 
 Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
@@ -44,12 +44,32 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
    (`RoundState`, `TimeLeft`, `BossUserId`, `BossName`, `BossId`, `BossLow`,
    `ArenaVoting`, `ArenaId`, `ArenaName`), the `ReplicatedStorage.ArenaVote`
    folder (one IntValue of votes per arena) and on players (`Points`,
-   `OwnedWeapons`, `EquippedWeapon`, `CD_<ability>`, `VotedArena`).
+   `OwnedWeapons`, `EquippedWeapon`, `OwnedGadgets`, `EquippedGadget`,
+   `OwnedCosmetics`, `EquippedCosmetics`,
+   `CD_<ability>`, `VotedArena`, `RoundDamage` (damage dealt this round,
+   read by the spectator's "Top damage" button), and during a round
+   `ActiveGadget`, `GadgetReadyAt`, `GadgetFuel`, `FakeDeathReady`,
+   `BlindedUntil`; for progression `Level`, `LevelExp`, `LevelExpNeeded`,
+   `TotalExp`, `Title`, `DailyStreak`, `Skill_<id>` (uses), `WeaponBonuses`
+   and `BossMastery` (JSON strings); for round features `Downed`,
+   `BleedOutAt`, `LastHuman`, `DamageBoost`, `SpeedBoost`, `PowerUp`,
+   `PowerUpEndsAt`, `BossQueuePoints`). `Downed` is also set on a downed
+   fighter's character, and Buffs saves `BaseWalkSpeed` on humanoids.
+   `BossLow` also means the boss is enraged (faster).
+   Other modules that need to catch a hit that would kill a player add a
+   function to `Combat.lethalHitHandlers` (Fake Death and Revive use it; Gadgets must start before Revive).
    Keep these names stable; several scripts read them.
 5. **Design decisions the owner has made. Don't change these without asking:**
    - The boss is always picked at random (never the same player twice in a
      row when there's a choice). No boss volunteering or voting.
+     (`Config.BossQueue`, off by default, is an optional queue the owner
+     can try; leave it off unless the owner turns it on.)
    - Weapons are bought with points earned in rounds. No random loot drops.
+   - Cosmetics (`src/shared/Cosmetics.luau`: weapon skins, trails, boss
+     skins, kill effects) are also bought with points and **never change
+     stats**: only colours, materials and sounds. A new one is a new entry
+     in that file (the tests check its fields); kill-effect sounds must be
+     names from `Sounds.luau` (licensed audio only).
 6. **Never run `rojo build` with the output `boss-rush.rbxl`.** It would erase
    the map. To check the project builds, use a temporary file:
    `rojo build -o "$TEMP/check.rbxl"`, then delete it.
@@ -85,9 +105,17 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
   fresh computer gets it with `rokit install`.
   - `tests/rules.spec.luau` tests `src/shared/Rules.luau`: prices, saved-data
     sanitising, shop checks, round points, position validation.
+  - `tests/round.spec.luau` tests the round-feature rules (MVP, damage
+    meter, Last Human, buffs, callouts, supply drops, hazards, boss queue).
+  - `tests/progression.spec.luau` tests `src/shared/ProgressionRules.luau`:
+    EXP curve, skill levels, weapon bonus rolls, mastery titles, daily
+    streak, saved-progress sanitising, plus the `Progression.luau` data.
   - `tests/data.spec.luau` checks every weapon, rarity, boss and sound data
     file has the fields the scripts need (a new boss is checked automatically;
     ability Kinds are read from `BossAbilities.luau`).
+  - `tests/cosmetics.spec.luau` checks every cosmetic in `Cosmetics.luau`
+    (fields, no stat fields, known boss and sound) and the cosmetic rules
+    (saving, buying, equipping).
   - Tests can only load **pure** modules (no services, Instances or `task`).
     To test new logic, put it in a pure module like `Rules.luau` and have the
     game script call it. Add tests as `tests/<name>.spec.luau` (found
@@ -106,8 +134,22 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
   boss, no cooldowns, god mode, end round. New testing tools go in
   `src/server/DevMode.luau` and must stay server-checked.
 - `Config.StudioUnlockAll` / `Config.StudioTestPoints` help test the shop in
-  Studio. DataStores only work in a published game with "Enable Studio Access
-  to API Services" turned on.
+  Studio. DataStores only work in a published game with "Enable Studio
+  Access to API Services" turned on. The dev panel's PROGRESSION section adds EXP, a boss win, or
+  pretends a day passed (daily reward streak); they refuse when the
+  session saves for real (Studio API access on), so test values never
+  reach a real save. Wins and boss mastery only count for fights of at
+  least `Config.Points.MinRoundTime`.
+- **Progression** (saved in `Data.Progress`): EXP = round points, levels
+  pay `Progression.LevelRewards`; skills (Move Speed, Health Regen, Fire
+  Rate, Reload = boss ability recharge, Melee = boss close-range damage)
+  grow from use, counted and applied only on the server, capped per round;
+  each bought weapon rolls one bonus stat sized by `Rarities` `BonusMin`/
+  `BonusMax`; boss wins unlock titles from each boss file's `Mastery` list.
+  The daily login reward is checked on join and at round end; it only runs
+  when the save loaded (or in Studio), so it can only be fully tested in
+  the published game. A new skill or bonus stat needs code where it
+  applies; new levels, rewards, titles and numbers are data only.
 - When you finish a task, tell the owner exactly what to test and what they
   should see.
 
@@ -121,13 +163,18 @@ name in Workspace, add it here.
 
 | Name in Workspace | What it must contain | Used by |
 |---|---|---|
-| `ServerStorage.Arenas` (Folder, optional; **not in Workspace**) | One **Model** per arena, stored out of the world. Only the arena that wins the vote is cloned into Workspace (inside a `LoadedArena` folder) when the round starts, and the clone is destroyed when the round ends; the stored Model is never moved or changed. Each Model: a string attribute `DisplayName` (shown in the vote; the Model's name is used if missing), optionally an `Image` attribute (`rbxassetid://…` string or a bare asset id number) for the vote card, and a child **Folder `Spawns`** with **anchored** parts `Boss` and `Players` (same rule as below). Model names must be unique; they're the arena ids. The clone appears exactly where the stored Model is, so keep each arena away from the lobby (its position doesn't clash with other arenas, since only one is loaded at a time). Make sure every part of it has `Archivable` on (the default), or it won't be cloned. An arena missing its Spawns parts is skipped with a warning. With 2+ arenas players vote during Intermission; with 1 it's always used (no vote). The Model's bounding box is the play area: during a round, anyone more than `Config.AntiCheat.BoundsMargin` studs outside it (or `BoundsHeight` above its highest Spawns part) for 3 s dies, so keep every walkable part of an arena inside its Model and nothing far away in it. | `Arenas`, `ArenaVote`, `RoundManager`, `DevMode`, `MovementCheck` |
+| `ServerStorage.Arenas` (Folder, optional; **not in Workspace**) | One **Model** per arena, stored out of the world. Only the arena that wins the vote is cloned into Workspace (inside a `LoadedArena` folder) when the round starts, and the clone is destroyed when the round ends; the stored Model is never moved or changed. Each Model: a string attribute `DisplayName` (shown in the vote; the Model's name is used if missing), optionally an `Image` attribute (`rbxassetid://…` string or a bare asset id number) for the vote card, and a child **Folder `Spawns`** with **anchored** parts `Boss` and `Players` (same rule as below). Model names must be unique; they're the arena ids. The clone appears exactly where the stored Model is, so keep each arena away from the lobby (its position doesn't clash with other arenas, since only one is loaded at a time). Make sure every part of it has `Archivable` on (the default), or it won't be cloned. An arena missing its Spawns parts is skipped with a warning. With 2+ arenas players vote during Intermission (every Intermission); with 1 it's always used (no vote). The Model's bounding box is the play area: during a round, anyone more than `Config.AntiCheat.BoundsMargin` studs outside it (or `BoundsHeight` above its highest Spawns part) for 3 s dies, so keep every walkable part of an arena inside its Model and nothing far away in it. | `Arenas`, `ArenaVote`, `RoundManager`, `DevMode`, `MovementCheck` |
 | `Arenas` (Folder in Workspace, optional, **old layout**) | Same Models as `ServerStorage.Arenas`, but left in the world and never cloned. Used only when `ServerStorage.Arenas` has no valid arena (if both have arenas, Workspace's are ignored, with a warning). | `Arenas` |
 | `Spawns` (Folder) | Parts `Boss` and `Players` (characters appear 5 studs above each part's centre). Used for rounds only when there's no valid arena in `ServerStorage.Arenas` or `Workspace.Arenas`. A `Lobby` part here is only used if the lobby has no `Spawn`. | `RoundManager` |
-| `Lobby` (Model, optional) | `Spawn` part, `Leaderboard` part, a ProximityPrompt named `ShopPrompt`. The owner's lobby is kept. At runtime `Lobby.luau` adds any of these that are missing, plus decorations, in a `Furnishings` folder placed relative to the biggest flat part (the floor). With no `Lobby` model at all, a plain walled floor is made at `Config.LobbyPosition`. | `Lobby` |
+| `Lobby` (Model, optional) | `Spawn` part, `Leaderboard` part, a ProximityPrompt named `ShopPrompt`. The owner's lobby is kept. At runtime `Lobby.luau` adds any of these that are missing, plus decorations and a practice range (`Furnishings.PracticeRange`: dummies along the -X wall with a `PracticeTarget` attribute; skipped if the floor is under ~66×30 studs), in a `Furnishings` folder placed relative to the biggest flat part (the floor). With no `Lobby` model at all, a plain walled floor is made at `Config.LobbyPosition`. Keep the -X side of the lobby floor clear for the range. | `Lobby` |
 | `Arenas.StoneArena`, `Arenas.FrozenRuins` (Models) | The two arenas in the map today (DisplayNames "Stone Arena" and "Frozen Ruins"), stored in `ServerStorage.Arenas` (the Workspace Baseplate was removed; each arena and the lobby have their own floor). Frozen Ruins sits at x=450, Stone Arena at the origin, the lobby at x=-220. Keep arenas ~250 studs from the lobby. | `Arenas` |
 | `LoadedArena` (Folder) | Made and destroyed by code: holds the clone of this round's arena. Don't put anything in the map with this name. | `Arenas` |
+| `PracticeTarget` (attribute) | Made by code on the lobby practice dummies. Combat lets only Lobby-team players hit a model with it, and never pays points for it. Don't put it on anything in the map. | `Lobby`, `Combat` |
+| `GadgetDecoys`, `GadgetWalls` (Folders) | Made and emptied by code: fighters' Decoys (models with `Decoy` and `DummyTeam = "Players"` attributes) and Shield Walls. Fighters' shots pass through `GadgetWalls`; the boss's shots hit them. Don't put anything in the map with these names. | `Gadgets`, `Combat`, `Effects`, `BossAbilities` |
 | `BossMinions` (Folder) | Made and emptied by code: the Summoner's minions. Don't put anything in the map with this name. | `BossAbilities`, `RoundManager` |
+| `Hazards` attribute on an arena Model (in `ServerStorage.Arenas`) | Optional string: hazard names from `Shared/Hazards.luau`, separated by commas (e.g. `"LavaVent"`, `"Icicles, LavaVent"`). Turns those hazards on in that arena; no attribute = no hazards. | `Hazards` |
+| `HazardEffects`, `SupplyDrops` (Folders) | Made and emptied by code (hazard effects, supply crates). Don't put anything in the map with these names. | `Hazards`, `SupplyDrops` |
+| `RevivePrompt` (ProximityPrompt) | Made by code on downed fighters. Don't use this name in the map. | `Revive`, `ReviveUI` |
 
 ## Working alongside other sessions
 

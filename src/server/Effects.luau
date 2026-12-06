@@ -40,7 +40,15 @@ end
 function Effects.groundAt(position: Vector3): Vector3?
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = characters()
+	local ignore = characters()
+	-- Fighters' Shield Walls and Decoys (Gadgets.luau) aren't floor to land on.
+	for _, name in { "GadgetWalls", "GadgetDecoys" } do
+		local folder = workspace:FindFirstChild(name)
+		if folder then
+			table.insert(ignore, folder)
+		end
+	end
+	params.FilterDescendantsInstances = ignore
 	local result = workspace:Raycast(position + Vector3.new(0, 5, 0), Vector3.new(0, -500, 0), params)
 	return result and result.Position
 end
