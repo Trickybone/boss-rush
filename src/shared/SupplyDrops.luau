@@ -13,8 +13,8 @@ return {
 	{ Name = "Medkit", Weight = 3, Heal = 0.6, Color = Color3.fromRGB(90, 255, 120) },
 	{ Name = "Overcharge", Weight = 2, Damage = 1.35, Duration = 20, Color = Color3.fromRGB(255, 150, 50) },
 	{ Name = "Adrenaline", Weight = 2, Speed = 1.3, Duration = 20, Color = Color3.fromRGB(110, 200, 255) },
-	-- Mythic weapons: rare. Weight 0.4 each = about 1 crate in 12 holds one.
-	{ Name = "Void Cannon", Weapon = "Void Cannon", Weight = 0.4, Color = Color3.fromRGB(150, 60, 255) },
-	{ Name = "Stormbreaker", Weapon = "Stormbreaker", Weight = 0.4, Color = Color3.fromRGB(120, 200, 255) },
-	{ Name = "Aegis Beam", Weapon = "Aegis Beam", Weight = 0.4, Color = Color3.fromRGB(255, 220, 120) },
+	-- Mythic weapons: rare. Weight 0.2 each = about 1 crate in 13 holds one.
+	{ Name = "Void Cannon", Weapon = "Void Cannon", Weight = 0.2, Color = Color3.fromRGB(150, 60, 255) },
+	{ Name = "Stormbreaker", Weapon = "Stormbreaker", Weight = 0.2, Color = Color3.fromRGB(120, 200, 255) },
+	{ Name = "Aegis Beam", Weapon = "Aegis Beam", Weight = 0.2, Color = Color3.fromRGB(255, 220, 120) },
 }
