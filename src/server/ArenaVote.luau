@@ -10,6 +10,9 @@
 -- src/client/ArenaVote.luau). When the round starts the arena with the
 -- most votes wins (ties and no votes: random among the leaders).
 --
+-- Config.ArenaVoteEvery spaces the votes out: between votes the last
+-- arena is used again (no vote screen), as long as it still exists.
+--
 -- With no Workspace.Arenas (or no valid arena in it), there's no vote and
 -- the round manager falls back to Workspace.Spawns, as before arenas
 -- existed. With one arena, it's always used and there's no vote.
@@ -30,6 +33,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Rules = require(Shared.Rules)
+local Config = require(Shared.Config)
 local DevMode = require(script.Parent.DevMode)
 local Arenas = require(script.Parent.Arenas)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -44,6 +48,11 @@ local arenaIds: { string } = {}
 local votes: { [Player]: string } = {}
 local lastVoteAt: { [Player]: number } = {}
 local votingOpen = false
+-- The arena of the last round, and how many rounds were fought on it since
+-- it was picked: used again until a vote is due (Config.ArenaVoteEvery).
+local lastArenaId: string? = nil
+local roundsOnArena = 0
+local reused: Arena? = nil -- set while this intermission reuses lastArenaId
 
 -- Ignore vote changes faster than this, so a spamming client can't flood
 -- everyone with vote-count updates.
@@ -74,7 +83,7 @@ local function publishNext()
 	if #arenas == 1 then
 		setNext(arenas[1])
 	else
-		setNext(forcedArena())
+		setNext(forcedArena() or reused)
 	end
 end
 
@@ -115,7 +124,12 @@ function ArenaVote.open()
 		value.Parent = VoteFolder
 	end
 
-	votingOpen = #arenas >= 2 -- with one arena (or none) there's nothing to vote on
+	-- Between votes, keep the last arena (if it's still in the map).
+	local last = if lastArenaId then arenaById(lastArenaId) else nil
+	reused = if last and not Rules.isVoteDue(roundsOnArena, Config.ArenaVoteEvery) then last else nil
+
+	-- With one arena (or none) there's nothing to vote on.
+	votingOpen = #arenas >= 2 and reused == nil
 	ReplicatedStorage:SetAttribute("ArenaVoting", votingOpen)
 	publishNext()
 end
@@ -123,6 +137,7 @@ end
 -- Called when Intermission ends without a round (too few players).
 function ArenaVote.cancel()
 	votingOpen = false
+	reused = nil
 	ReplicatedStorage:SetAttribute("ArenaVoting", false)
 end
 
@@ -130,6 +145,8 @@ end
 -- fight in, or nil if the map has no arenas (use Workspace.Spawns).
 function ArenaVote.close(announce: (string) -> ()): Model?
 	local wasVoting = votingOpen
+	local keep = reused
+	reused = nil -- the intermission is over (stops dev-mode updates to "Next arena")
 	ArenaVote.cancel()
 	if #arenas == 0 then
 		setNext(nil)
@@ -137,7 +154,7 @@ function ArenaVote.close(announce: (string) -> ()): Model?
 	end
 
 	local forced = forcedArena()
-	local arena = forced or arenaById(Rules.pickArena(votes, arenaIds, math.random) or "") or arenas[1]
+	local arena = forced or keep or arenaById(Rules.pickArena(votes, arenaIds, math.random) or "") or arenas[1]
 
 	-- The arena may have been deleted since Intermission started (Studio
 	-- edits while testing). Fall back to Workspace.Spawns if so.
@@ -148,6 +165,13 @@ function ArenaVote.close(announce: (string) -> ()): Model?
 	if wasVoting then
 		announce(if forced then `Dev mode picked the arena: {arena.name}!` else `{arena.name} wins the vote!`)
 	end
+	-- Count rounds on this arena, for Config.ArenaVoteEvery. A new pick
+	-- (a vote, or a different arena) starts the count again.
+	if wasVoting or arena.id ~= lastArenaId then
+		roundsOnArena = 0
+	end
+	lastArenaId = arena.id
+	roundsOnArena += 1
 	setNext(arena)
 	return arena.model
 end
@@ -187,7 +211,7 @@ function ArenaVote.start()
 	end)
 	-- A dev forcing an arena mid-intermission updates "Next arena" at once.
 	ReplicatedStorage:GetAttributeChangedSignal("DevArena"):Connect(function()
-		if votingOpen then
+		if votingOpen or reused then
 			publishNext()
 		end
 	end)

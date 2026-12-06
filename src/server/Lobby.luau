@@ -11,15 +11,30 @@
 --   ShopPrompt   a ProximityPrompt inside a part
 -- If there's no Lobby model at all, a plain walled floor is made at
 -- Config.LobbyPosition.
+--
+-- Practice range: training dummies along the -X wall, so players can try
+-- their equipped weapon between rounds (Lobby.giveWeapon hands it out).
+-- The dummies have a PracticeTarget attribute; Combat.damage lets only
+-- lobby players hit them, and those hits never earn points.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Weapons = require(Shared.Weapons)
+local PlayerData = require(script.Parent.PlayerData)
+local Combat = require(script.Parent.Combat)
 
 local Lobby = {}
 
 local BOARD_ROWS = 8
+
+-- Practice range dummies.
+local PRACTICE_RESPAWN = 3 -- seconds after a dummy dies
+local PRACTICE_REGEN_DELAY = 4 -- a dummy left alone this long heals to full
 
 local function part(props: { [string]: any }): Part
 	local p = Instance.new("Part")
@@ -93,6 +108,126 @@ local function findFloor(model: Instance): BasePart?
 		end
 	end
 	return best
+end
+
+-- One practice dummy: a plain R15 figure, anchored in place (or sliding
+-- back and forth by `slide` studs), that comes back after it dies.
+local function practiceDummy(folder: Instance, cframe: CFrame, name: string, health: number, scale: number, slide: Vector3?)
+	local ok, model = pcall(function()
+		return Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	end)
+	if not ok then
+		warn("Couldn't create a practice dummy:", model)
+		return
+	end
+	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid?
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not (humanoid and root) then
+		model:Destroy()
+		return
+	end
+	model.Name = name
+	model:SetAttribute("PracticeTarget", true) -- see Combat.damage
+	if scale ~= 1 then
+		model:ScaleTo(scale)
+	end
+	humanoid.MaxHealth = health
+	humanoid.Health = health
+	humanoid.WalkSpeed = 0
+	humanoid.JumpPower = 0
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOn
+	root.Anchored = true -- stands still (pushes and blasts can't move it)
+	-- Feet on the floor: the root sits HipHeight + half its height up.
+	local start = cframe + Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
+	model:PivotTo(start)
+	model.Parent = folder
+
+	if slide then
+		-- Moving the anchored root carries the whole body with it.
+		local tween = TweenService:Create(
+			root,
+			TweenInfo.new(2.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+			{ CFrame = start + slide }
+		)
+		tween:Play()
+	end
+
+	-- Heals to full after a few seconds without being hit, so every
+	-- player trying a weapon sees fresh numbers.
+	local lastHit = 0
+	humanoid.HealthChanged:Connect(function(newHealth)
+		if newHealth >= humanoid.MaxHealth or newHealth <= 0 then
+			return
+		end
+		lastHit = os.clock()
+		local hitAt = lastHit
+		task.delay(PRACTICE_REGEN_DELAY, function()
+			if lastHit == hitAt and humanoid.Health > 0 then
+				humanoid.Health = humanoid.MaxHealth
+			end
+		end)
+	end)
+
+	humanoid.Died:Connect(function()
+		task.wait(PRACTICE_RESPAWN)
+		model:Destroy()
+		if folder.Parent then
+			practiceDummy(folder, cframe, name, health, scale, slide)
+		end
+	end)
+end
+
+-- The practice range along the -X wall: three standing dummies, one that
+-- slides sideways (moving-target practice) and a big, tough boss-sized one.
+-- Skipped in lobbies too small to fit it.
+local function buildPracticeRange(folder: Instance, center: Vector3, halfX: number, halfZ: number)
+	if halfX < 16 or halfZ < 12 then
+		return
+	end
+	local range = Instance.new("Folder")
+	range.Name = "PracticeRange"
+	range.Parent = folder
+
+	local x = center.X - (halfX - 7) -- the dummies' line, near the wall
+	local span = math.min(halfZ - 7, 18) -- how far they spread along Z
+	local function spot(dx: number, z: number): CFrame
+		local position = Vector3.new(x + dx, center.Y, center.Z + z)
+		-- Facing into the lobby, toward the players.
+		return CFrame.lookAt(position, position + Vector3.xAxis)
+	end
+
+	-- A glowing firing line to stand behind, and a sign by it.
+	local lineX = x + 14
+	part({
+		Name = "FiringLine",
+		Size = Vector3.new(0.5, 0.2, span * 2 + 4),
+		Position = Vector3.new(lineX, center.Y + 0.1, center.Z),
+		Material = Enum.Material.Neon,
+		Color = Color3.fromRGB(255, 80, 80),
+		CanCollide = false,
+		CanQuery = false,
+		Parent = range,
+	})
+	local board = part({
+		Name = "PracticeSign",
+		Size = Vector3.new(9, 2.5, 0.4),
+		CFrame = CFrame.lookAt(
+			Vector3.new(lineX + 1, center.Y + 1.5, center.Z - span - 3),
+			Vector3.new(lineX + 10, center.Y + 1.5, center.Z - span - 3)
+		),
+		Material = Enum.Material.SmoothPlastic,
+		Color = Color3.fromRGB(25, 25, 32),
+		Parent = range,
+	})
+	sign(board, "PRACTICE RANGE", Color3.fromRGB(255, 120, 120))
+
+	task.spawn(function() -- making dummies can yield; don't hold up the lobby
+		practiceDummy(range, spot(0, -span), "Practice Dummy", 300, 1)
+		practiceDummy(range, spot(0, -span * 0.55), "Practice Dummy", 300, 1)
+		practiceDummy(range, spot(0, -span * 0.1), "Practice Dummy", 300, 1)
+		practiceDummy(range, spot(3, span * 0.2), "Moving Target", 300, 1, Vector3.new(0, 0, span * 0.35))
+		practiceDummy(range, spot(-1, span), "Boss Dummy", 3000, 2)
+	end)
 end
 
 -- Adds what the lobby needs (spawn, shop, leaderboard) if the map's lobby
@@ -289,6 +424,8 @@ local function furnish(model: Instance)
 		Parent = folder,
 	})
 	sign(hint, "Waiting for the next round...", Color3.fromRGB(220, 220, 230))
+
+	buildPracticeRange(folder, center, halfX, halfZ)
 end
 
 -- Adds the board's rows to the leaderboard part's front face.
@@ -364,6 +501,34 @@ function Lobby.spawnPosition(): Vector3?
 	return nil
 end
 
+-- Gives a lobby player their equipped weapon, for the practice range,
+-- replacing any weapon they already hold. (Fighters get a fresh one when
+-- they spawn into a round, so this never carries into a fight.)
+function Lobby.giveWeapon(player: Player)
+	if not (player.Team and player.Team.Name == "Lobby") then
+		return
+	end
+	local character = Combat.aliveCharacter(player)
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not (character and backpack) then
+		return
+	end
+	local name = PlayerData.getEquipped(player)
+	local def = Weapons[name]
+	if not def then
+		return
+	end
+	for _, holder in { character, backpack } do
+		for _, child in holder:GetChildren() do
+			if child:IsA("Tool") and Weapons[child.Name] then
+				child:Destroy()
+			end
+		end
+	end
+	local tool = Combat.makeTool(name, def.Description)
+	tool.Parent = backpack
+end
+
 function Lobby.start()
 	local model = workspace:FindFirstChild("Lobby")
 	if not model then
@@ -371,6 +536,17 @@ function Lobby.start()
 	end
 	furnish(model)
 	activeLobby = model
+
+	-- Equipping a different weapon in the shop swaps the practice weapon.
+	local function watch(player: Player)
+		player:GetAttributeChangedSignal("EquippedWeapon"):Connect(function()
+			Lobby.giveWeapon(player)
+		end)
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, player in Players:GetPlayers() do
+		watch(player)
+	end
 
 	local board = model:FindFirstChild("Leaderboard", true)
 	if board and board:IsA("BasePart") then
