@@ -8,7 +8,9 @@
 -- Shared state (ReplicatedStorage attributes, for the panel and the
 -- "DEV MODE" label): DevNoCooldowns, DevSolo, DevShortTimers, DevBossType
 -- ("" = random), DevBossUserId (0 = random), DevArena (arena Model name,
--- "" = players vote). Per player: DevGod.
+-- "" = players vote), DevSoloNpc ("" = solo means you're the boss vs
+-- dummies, "Boss" or "Dummy" = you're a fighter against that NPC, see
+-- DevNpc.luau). Per player: DevGod.
 --
 -- The round manager reads DevMode.flags / startNow / endRequest and adds
 -- its own commands to DevMode.actions.
@@ -21,6 +23,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local PlayerData = require(script.Parent.PlayerData)
 local Arenas = require(script.Parent.Arenas)
+local Rules = require(Shared.Rules)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local DevMode = {}
@@ -33,6 +36,7 @@ DevMode.flags = {
 DevMode.bossType = "" -- boss module name, "" = random
 DevMode.bossUserId = 0 -- who plays the boss, 0 = random
 DevMode.arenaId = "" -- arena Model name (ServerStorage.Arenas or Workspace.Arenas), "" = players vote
+DevMode.soloNpc = "" -- solo opponent: "", "Boss" or "Dummy" (Rules.SOLO_NPC_KINDS)
 DevMode.startNow = false -- skip the rest of the intermission
 DevMode.endRequest = nil :: string? -- "PlayersWin" / "BossWins"
 DevMode.keepDummies = false -- respawn dead solo dummies
@@ -54,6 +58,7 @@ local function publish()
 	ReplicatedStorage:SetAttribute("DevBossType", DevMode.bossType)
 	ReplicatedStorage:SetAttribute("DevBossUserId", DevMode.bossUserId)
 	ReplicatedStorage:SetAttribute("DevArena", DevMode.arenaId)
+	ReplicatedStorage:SetAttribute("DevSoloNpc", DevMode.soloNpc)
 end
 
 local function onOff(value: boolean): string
@@ -126,9 +131,32 @@ end
 
 function commands.ToggleSolo()
 	DevMode.flags.Solo = not DevMode.flags.Solo
+	if not DevMode.flags.Solo then
+		DevMode.soloNpc = ""
+	end
 	publish()
-	local hint = if DevMode.flags.Solo then " (you'll be the boss vs training dummies)" else ""
+	local hint = ""
+	if DevMode.flags.Solo then
+		hint = if DevMode.soloNpc == "" then " (you'll be the boss vs training dummies)" else " (you'll be a fighter vs the NPC)"
+	end
 	return `Solo mode: {onOff(DevMode.flags.Solo)}{hint}`
+end
+
+-- Solo opponent: none (you're the boss vs dummies) -> NPC boss -> attacking
+-- dummy. An NPC opponent turns solo mode on, since it needs only one player.
+-- No argument: the server does the cycling, so there's nothing to forge.
+function commands.CycleSoloNpc()
+	DevMode.soloNpc = Rules.nextSoloNpc(DevMode.soloNpc)
+	if DevMode.soloNpc ~= "" then
+		DevMode.flags.Solo = true
+	end
+	publish()
+	if DevMode.soloNpc == "Boss" then
+		return "Solo opponent: NPC boss (you're a fighter; the boss comes from Next boss)."
+	elseif DevMode.soloNpc == "Dummy" then
+		return "Solo opponent: attacking dummy (you're a fighter)."
+	end
+	return "Solo opponent: none (solo = you're the boss vs training dummies)."
 end
 
 function commands.ToggleShortTimers()
@@ -259,9 +287,16 @@ function commands.SpawnDummy(player)
 	return "Dummy spawned."
 end
 
+-- When each dev last sent a command (rate limit: the panel sends one at a time).
+local lastCommandAt: { [Player]: number } = {}
+local COMMAND_INTERVAL = 0.15
+
 local function onDevCommand(player: Player, command: unknown, arg: unknown): string
 	if not DevMode.isDev(player) then
 		return "Dev mode isn't allowed for you."
+	end
+	if not Rules.throttle(lastCommandAt, player, os.clock(), COMMAND_INTERVAL) then
+		return "Slow down."
 	end
 	if typeof(command) ~= "string" then
 		return "Bad command."
@@ -287,6 +322,9 @@ function DevMode.start()
 	for _, player in Players:GetPlayers() do
 		markDev(player)
 	end
+	Players.PlayerRemoving:Connect(function(player)
+		lastCommandAt[player] = nil
+	end)
 	Remotes.DevCommand.OnServerInvoke = onDevCommand
 end
 

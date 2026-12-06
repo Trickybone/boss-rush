@@ -516,9 +516,13 @@ end
 -- skill levels up, the player is told. The new level applies at once,
 -- except Move Speed: walk speed is set when a round starts, so it applies
 -- from the next round.
+-- True during a dev solo NPC round (RoundManager): skills don't grow, so a
+-- dev test never changes anyone's save.
+PlayerData.skillsPaused = false
+
 function PlayerData.addSkillUses(player: Player, skillId: string, amount: number)
 	local session = sessions[player]
-	if not session or Progression.Skills[skillId] == nil then
+	if PlayerData.skillsPaused or not session or Progression.Skills[skillId] == nil then
 		return
 	end
 	local counts = roundUses[player]

@@ -658,4 +658,62 @@ function Rules.toggleCosmetic(data: Data, id: unknown, canUse: boolean): boolean
 	return true
 end
 
+-- Dev solo NPC opponent (src/server/DevNpc.luau) ---------------------------
+-- The AI's decisions are pure maths so the tests can check them.
+
+-- The solo opponent choices, in the order the dev panel cycles them.
+-- "" = none (the dev plays the boss against training dummies).
+Rules.SOLO_NPC_KINDS = { "", "Boss", "Dummy" }
+
+-- The next choice after `current` (anything unknown counts as "").
+function Rules.nextSoloNpc(current: unknown): string
+	local index = table.find(Rules.SOLO_NPC_KINDS, current) or 1
+	return Rules.SOLO_NPC_KINDS[index % #Rules.SOLO_NPC_KINDS + 1]
+end
+
+-- True for a valid saved choice ("" / "Boss" / "Dummy").
+function Rules.isSoloNpc(value: unknown): boolean
+	return table.find(Rules.SOLO_NPC_KINDS, value) ~= nil
+end
+
+-- How close an NPC walks to its target before it stops and attacks.
+-- Melee attacks go right up to the hit sphere; ranged ones stop at
+-- `rangedStop` studs (or less if the weapon can't reach that far).
+function Rules.npcStopDistance(attack: { [string]: any }, rangedStop: number): number
+	if attack.Kind == "Melee" then
+		return math.max(1, (attack.Reach or 0) + (attack.Radius or 0) * 0.5)
+	end
+	return math.min(rangedStop, (attack.Range or rangedStop) * 0.8)
+end
+
+-- Can the NPC use its main attack at this distance?
+function Rules.npcInAttackRange(attack: { [string]: any }, distance: number): boolean
+	if attack.Kind == "Melee" then
+		return distance <= (attack.Reach or 0) + (attack.Radius or 0) * 0.8
+	end
+	return distance <= (attack.Range or 0) * 0.9
+end
+
+-- Should the NPC fire this boss ability now? (Cooldowns are checked by
+-- BossAbilities; this only says whether the moment makes sense.)
+-- `minions` = how many of its summoned minions are alive.
+function Rules.npcShouldUseAbility(ability: { [string]: any }, distance: number, minions: number): boolean
+	local kind = ability.Kind
+	if kind == "Slam" then
+		return distance <= (ability.Radius or 0) * 0.8
+	elseif kind == "Charge" then
+		local reach = (ability.Speed or 0) * (ability.Duration or 0)
+		return distance >= 12 and distance <= reach * 0.9
+	elseif kind == "Leap" then
+		return distance >= 25 and distance <= (ability.Range or 0)
+	elseif kind == "Blink" then
+		return distance >= 30 and distance <= (ability.Range or 0) + 20
+	elseif kind == "Meteor" then
+		return distance <= (ability.Range or 0)
+	elseif kind == "Summon" then
+		return minions == 0 and distance <= 90
+	end
+	return false
+end
+
 return Rules

@@ -115,7 +115,7 @@ function handlers.Charge(ctx, a)
 		if not stillGoing(ctx) then
 			return
 		end
-		Remotes.ApplyVelocity:FireClient(ctx.player, direction * a.Speed, a.Duration)
+		Combat.launchBoss(ctx.player, direction * a.Speed, a.Duration)
 		Combat.excuseMovement(ctx.player, a.Duration)
 		Effects.sound(a.ImpactSound or "Charge", ctx.root.Position)
 
@@ -152,7 +152,7 @@ function handlers.Leap(ctx, a)
 
 	Effects.circle(landing, a.Radius, airTime, ctx.def.Color)
 	Effects.sound(a.CastSound or "Leap", start)
-	Remotes.ApplyVelocity:FireClient(ctx.player, sideways + Vector3.new(0, upward, 0), airTime)
+	Combat.launchBoss(ctx.player, sideways + Vector3.new(0, upward, 0), airTime)
 	Combat.excuseMovement(ctx.player, airTime)
 	task.spawn(function()
 		task.wait(airTime)
@@ -448,6 +448,11 @@ function handlers.Summon(ctx, a)
 	return true
 end
 
+-- How many minions are alive (the dev NPC boss summons when it has none).
+function BossAbilities.minionCount(): number
+	return aliveMinionCount()
+end
+
 -- Removes every minion. Called by the round manager when a round ends.
 function BossAbilities.clearMinions()
 	minionFolder():ClearAllChildren()
@@ -462,7 +467,7 @@ local function findAbility(def, name: string)
 	return nil
 end
 
-local function onUseAbility(player: Player, name: unknown, target: unknown)
+local function onUseAbility(player: any, name: unknown, target: unknown)
 	if not Combat.enabled or player ~= Combat.bossPlayer then
 		return
 	end
@@ -511,11 +516,31 @@ local function onUseAbility(player: Player, name: unknown, target: unknown)
 		Combat.bossBusyUntil = now + (ability.BusyTime or ability.WindUp or 0)
 		local cooldown = if noCooldowns then 0 else abilityCooldown
 		player:SetAttribute(`CD_{name}`, workspace:GetServerTimeNow() + cooldown)
-		PlayerData.addSkillUses(player, "Reload", 1)
-		if ability.Kind == "Slam" or ability.Kind == "Charge" then
-			PlayerData.addSkillUses(player, "Melee", 1)
+		if Combat.isRealPlayer(player) then -- a dev NPC boss has no skills
+			PlayerData.addSkillUses(player, "Reload", 1)
+			if ability.Kind == "Slam" or ability.Kind == "Charge" then
+				PlayerData.addSkillUses(player, "Melee", 1)
+			end
 		end
 	end
+end
+
+-- The dev NPC boss (DevNpc.luau) uses its abilities through the exact same
+-- checks, cooldowns and handlers as a real boss's key press.
+BossAbilities.use = onUseAbility
+
+-- Is this ability off cooldown and the boss free to use it? (The dev NPC
+-- asks before choosing, so a waiting ability doesn't use up its turn.)
+function BossAbilities.isReady(player: any, ability): boolean
+	if DevMode.flags.NoCooldowns then
+		return true
+	end
+	local now = os.clock()
+	if now < Combat.bossBusyUntil then
+		return false
+	end
+	local cooldown = ProgressionRules.abilityCooldown(ability.Cooldown, Combat.skillUses(player, "Reload"))
+	return now - (lastUsed[ability.Name] or -math.huge) >= cooldown
 end
 
 -- Called when a new boss is set up: clears all cooldowns.

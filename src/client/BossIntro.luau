@@ -144,7 +144,9 @@ function BossIntro.start()
 
 		local isMe = bossUserId == player.UserId
 		local bossPlayer = Players:GetPlayerByUserId(bossUserId)
-		if isMe then
+		if ReplicatedStorage:GetAttribute("BossIsNpc") then
+			who.Text = `NPC {bossName} attacks!` -- dev solo round: the boss is an NPC
+		elseif isMe then
 			who.Text = `You are {bossName}!`
 		elseif bossPlayer then
 			who.Text = `{bossPlayer.DisplayName} is {bossName}!`

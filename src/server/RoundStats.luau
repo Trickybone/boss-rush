@@ -57,7 +57,10 @@ end
 -- sends each player their own summary and everyone the stats table.
 -- `result` is "PlayersWin", "BossWins" or "TimeUp"; `bossId` is the boss
 -- type's id (its module name in Shared.Bosses), for boss mastery.
-function RoundStats.finish(participants: { Player }, boss: Player, bossId: string, result: string, fightSeconds: number)
+-- `devNpc` is true for a dev solo NPC round (DevNpc.luau): `boss` is then the
+-- NPC's stand-in actor, and nothing is paid: no wins, mastery, points, EXP
+-- or daily reward, so a dev test never changes anyone's save.
+function RoundStats.finish(participants: { Player }, boss: any, bossId: string, result: string, fightSeconds: number, devNpc: boolean?)
 	local present = {}
 	local entries = {}
 	for _, player in participants do
@@ -73,7 +76,7 @@ function RoundStats.finish(participants: { Player }, boss: Player, bossId: strin
 	for _, player in present do
 		local isBoss = player == boss
 		local won = if isBoss then not fightersWon else fightersWon
-		if won and Rules.countsAsWin(fightSeconds) then
+		if won and not devNpc and Rules.countsAsWin(fightSeconds) then
 			PlayerData.addWin(player)
 			if isBoss then
 				PlayerData.addBossWin(player, bossId) -- boss mastery
@@ -81,12 +84,15 @@ function RoundStats.finish(participants: { Player }, boss: Player, bossId: strin
 		end
 		local stats = Combat.stats[player]
 		-- The maths is in Shared/Rules.luau (tested in tests/rules.spec.luau).
-		local points, breakdown = Rules.roundPoints(stats, isBoss, won, fightSeconds, player == mvp)
-		PlayerData.addPoints(player, points)
-		-- EXP follows the points (Shared/Progression.luau).
-		PlayerData.addExp(player, ProgressionRules.expForPoints(points))
-		-- Someone who's been on since yesterday gets today's reward.
-		PlayerData.checkDaily(player)
+		local points, breakdown = 0, "Dev test round: nothing is saved."
+		if not devNpc then
+			points, breakdown = Rules.roundPoints(stats, isBoss, won, fightSeconds, player == mvp)
+			PlayerData.addPoints(player, points)
+			-- EXP follows the points (Shared/Progression.luau).
+			PlayerData.addExp(player, ProgressionRules.expForPoints(points))
+			-- Someone who's been on since yesterday gets today's reward.
+			PlayerData.checkDaily(player)
+		end
 		Remotes.RoundSummary:FireClient(player, points, breakdown, won)
 		player:SetAttribute("RoundDamage", math.floor(if stats then stats.Damage else 0))
 		table.insert(rows, {
@@ -99,6 +105,20 @@ function RoundStats.finish(participants: { Player }, boss: Player, bossId: strin
 			Kills = if stats then stats.Kills else 0,
 			Points = points,
 			MVP = player == mvp,
+		})
+	end
+	if devNpc then
+		local stats = Combat.stats[boss]
+		table.insert(rows, {
+			Name = boss.DisplayName,
+			UserId = boss.UserId,
+			IsBoss = true,
+			Damage = math.floor(if stats then stats.Damage else 0),
+			Taken = 0,
+			Healing = 0,
+			Kills = if stats then stats.Kills else 0,
+			Points = 0,
+			MVP = false,
 		})
 	end
 	-- Most damage first (the boss row first, since it's on its own side).

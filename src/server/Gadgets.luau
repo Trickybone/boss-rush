@@ -433,7 +433,7 @@ local function onLethalHit(victim: Player, humanoid: Humanoid, amount: number): 
 	local root = (character :: Model):FindFirstChild("HumanoidRootPart") :: BasePart?
 	if boss then
 		Remotes.KillFeed:FireAllClients(boss.DisplayName, victim.DisplayName, true)
-		if root then
+		if root and Combat.isRealPlayer(boss) then
 			Remotes.HitConfirm:FireClient(boss, root.Position + Vector3.new(0, 3, 0), math.ceil(amount), true, false)
 		end
 	end

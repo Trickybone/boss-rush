@@ -20,7 +20,12 @@ local Combat = {}
 
 -- Set by the round manager.
 Combat.enabled = false -- damage only happens during an active round
-Combat.bossPlayer = nil :: Player?
+-- Usually a Player. In a dev solo NPC round (DevNpc.luau) it is an "NPC
+-- actor": a table with IsNpc = true that stands in for the boss's Player
+-- (DisplayName, UserId, Team, Character, Parent, GetAttribute/SetAttribute).
+-- Code that sends something to the attacker's client must check
+-- Combat.isRealPlayer first.
+Combat.bossPlayer = nil :: any
 Combat.bossDef = nil :: any
 -- Set by BossAbilities: the boss can't attack until this os.clock() time.
 Combat.bossBusyUntil = 0
@@ -82,6 +87,11 @@ end
 -- The boss's close-range damage after its Melee skill.
 function Combat.meleeDamage(player: Player, damage: number): number
 	return damage * ProgressionRules.meleeMultiplier(Combat.skillUses(player, "Melee"))
+end
+
+-- False for a dev NPC actor (it has no client to send things to).
+function Combat.isRealPlayer(who: any): boolean
+	return typeof(who) == "Instance"
 end
 
 -- Returns character, humanoid, root part if the player is alive, else nil.
@@ -275,14 +285,14 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 		Remotes.KillFeed:FireAllClients(attacker.DisplayName, victimName, attacker == Combat.bossPlayer)
 		-- The attacker's kill effect (looks only), where the victim fell.
 		local victimRoot = model and model:FindFirstChild("HumanoidRootPart")
-		if victimRoot and victimRoot:IsA("BasePart") then
+		if victimRoot and victimRoot:IsA("BasePart") and Combat.isRealPlayer(attacker) then
 			CosmeticEffects.killEffect(attacker, victimRoot.Position)
 		end
 	end
 
 	-- Hit marker and damage number for the attacker.
 	local root = humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if root then
+	if root and Combat.isRealPlayer(attacker) then
 		Remotes.HitConfirm:FireClient(attacker, root.Position + Vector3.new(0, 3, 0), math.ceil(dealt), killed, false)
 	end
 	return true
@@ -297,6 +307,32 @@ function Combat.push(humanoid: Humanoid, velocity: Vector3, hold: number?)
 		Remotes.ApplyVelocity:FireClient(player, velocity, hold or 0.25)
 		Combat.excuseMovement(player, hold or 0.25)
 	end
+end
+
+-- Launches the boss's own character for Charge and Leap. A real boss's
+-- device moves it (like Combat.push); a dev NPC has no device, so the server
+-- sets the velocity itself and keeps the sideways speed for `hold` seconds.
+function Combat.launchBoss(boss: any, velocity: Vector3, hold: number)
+	if Combat.isRealPlayer(boss) then
+		Remotes.ApplyVelocity:FireClient(boss, velocity, hold)
+		return
+	end
+	local _, humanoid, root = Combat.aliveCharacter(boss)
+	if not (humanoid and root) then
+		return
+	end
+	if velocity.Y > 5 then
+		humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+	end
+	root.AssemblyLinearVelocity = velocity
+	task.spawn(function()
+		local stopAt = os.clock() + hold
+		while os.clock() < stopAt and root.Parent and humanoid.Health > 0 do
+			local current = root.AssemblyLinearVelocity
+			root.AssemblyLinearVelocity = Vector3.new(velocity.X, current.Y, velocity.Z)
+			RunService.Heartbeat:Wait()
+		end
+	end)
 end
 
 -- Moves the server caused (knockback, charge, leap, blink) are fast on
@@ -510,6 +546,24 @@ local function fireProjectile(player: Player, character: Model, root: BasePart, 
 		Effects.sound("Explosion", position)
 		Combat.blast(player, position, def.Radius, def.Damage, def.Knockback, 15)
 	end)
+end
+
+-- A dev NPC boss's main attack, through the same hit code as a real boss's
+-- click (Melee, Projectile or Hitscan) so damage, kill feed and stats match.
+function Combat.npcAttack(actor: any, def, target: Vector3)
+	local character, _, root = Combat.aliveCharacter(actor)
+	if not (character and root) or not Combat.enabled then
+		return
+	end
+	if def.Kind == "Melee" then
+		fireMelee(actor, character, root, def)
+	elseif def.Kind == "Projectile" then
+		Effects.sound(def.Name, root.Position)
+		fireProjectile(actor, character, root, def, target)
+	elseif def.Kind == "Hitscan" then
+		Effects.sound(def.Name, root.Position)
+		fireHitscan(actor, character, def, target)
+	end
 end
 
 local function onFireWeapon(player: Player, weaponName: unknown, target: unknown)
