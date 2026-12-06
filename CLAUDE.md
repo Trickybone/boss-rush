@@ -20,9 +20,9 @@ time, and ask for a screenshot when unsure where something is in Studio's UI
 
 | Folder | Goes to | Contents |
 |---|---|---|
-| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `PlayerData` (DataStore, shop), `Lobby`, `MovementCheck` (light anti-cheat: teleports, leaving the arena), `DevMode` (dev tools, server-checked) |
-| `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel` |
-| `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Rarities`, `Sounds`, `Bosses/*` |
+| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `PlayerData` (DataStore, shop, progression: EXP, skills, weapon bonuses, mastery, daily reward), `Skills` (Move Speed and Health Regen skills), `Lobby`, `MovementCheck` (light anti-cheat: teleports, leaving the arena), `DevMode` (dev tools, server-checked) |
+| `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `BossControls`, `Spectate`, `Movement`, `Loadout` (shop), `Profile` (level, skills, mastery, titles; progress notes), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel` |
+| `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Rarities`, `Sounds`, `Bosses/*`, `Progression` (levels, skills, bonus stats, daily rewards: data), `Rules` + `ProgressionRules` (pure maths) |
 | `src/character` | StarterCharacterScripts | disables health regen |
 
 Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
@@ -44,7 +44,10 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
    (`RoundState`, `TimeLeft`, `BossUserId`, `BossName`, `BossId`, `BossLow`,
    `ArenaVoting`, `ArenaId`, `ArenaName`), the `ReplicatedStorage.ArenaVote`
    folder (one IntValue of votes per arena) and on players (`Points`,
-   `OwnedWeapons`, `EquippedWeapon`, `CD_<ability>`, `VotedArena`).
+   `OwnedWeapons`, `EquippedWeapon`, `CD_<ability>`, `VotedArena`, and for
+   progression `Level`, `LevelExp`, `LevelExpNeeded`, `TotalExp`, `Title`,
+   `DailyStreak`, `Skill_<id>` (uses), `WeaponBonuses` and `BossMastery`
+   (JSON strings)).
    Keep these names stable; several scripts read them.
 5. **Design decisions the owner has made. Don't change these without asking:**
    - The boss is always picked at random (never the same player twice in a
@@ -85,6 +88,9 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
   fresh computer gets it with `rokit install`.
   - `tests/rules.spec.luau` tests `src/shared/Rules.luau`: prices, saved-data
     sanitising, shop checks, round points, position validation.
+  - `tests/progression.spec.luau` tests `src/shared/ProgressionRules.luau`:
+    EXP curve, skill levels, weapon bonus rolls, mastery titles, daily
+    streak, saved-progress sanitising, plus the `Progression.luau` data.
   - `tests/data.spec.luau` checks every weapon, rarity, boss and sound data
     file has the fields the scripts need (a new boss is checked automatically;
     ability Kinds are read from `BossAbilities.luau`).
@@ -106,7 +112,18 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
   boss, no cooldowns, god mode, end round. New testing tools go in
   `src/server/DevMode.luau` and must stay server-checked.
 - `Config.StudioUnlockAll` / `Config.StudioTestPoints` help test the shop in
-  Studio. DataStores only work in a published game with "Enable Studio Access
+  Studio. The dev panel's PROGRESSION section adds EXP, a boss win, or
+  pretends a day passed (daily reward streak).
+- **Progression** (saved in `Data.Progress`): EXP = round points, levels
+  pay `Progression.LevelRewards`; skills (Move Speed, Health Regen, Fire
+  Rate, Reload = boss ability recharge, Melee = boss close-range damage)
+  grow from use, counted and applied only on the server, capped per round;
+  each bought weapon rolls one bonus stat sized by `Rarities` `BonusMin`/
+  `BonusMax`; boss wins unlock titles from each boss file's `Mastery` list.
+  The daily login reward is checked on join and at round end; it only runs
+  when the save loaded (or in Studio), so it can only be fully tested in
+  the published game. A new skill or bonus stat needs code where it
+  applies; new levels, rewards, titles and numbers are data only. DataStores only work in a published game with "Enable Studio Access
   to API Services" turned on.
 - When you finish a task, tell the owner exactly what to test and what they
   should see.
