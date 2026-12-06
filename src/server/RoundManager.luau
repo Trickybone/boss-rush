@@ -106,7 +106,9 @@ end
 
 local function spawnInLobby(player: Player)
 	player.Team = LobbyTeam
-	spawnAt(player, "Lobby", Config.PlayerSpawnSpread)
+	if spawnAt(player, "Lobby", Config.PlayerSpawnSpread) then
+		Lobby.giveWeapon(player) -- for the practice range
+	end
 end
 
 local function setUpBoss(player: Player, def, fighterCount: number): boolean
@@ -250,7 +252,7 @@ local function runRound()
 	setTimeLeft(0) -- before "Starting", so clients don't beep for it
 	setState("Starting")
 	ReplicatedStorage:SetAttribute("BossLow", false)
-	Combat.stats = {}
+	Combat.resetStats()
 	Combat.bossPlayer = boss
 	Combat.bossDef = def
 	ReplicatedStorage:SetAttribute("BossUserId", boss.UserId)

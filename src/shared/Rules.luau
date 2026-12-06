@@ -128,6 +128,13 @@ function Rules.isEnemy(attackerTeam: string?, victimTeam: string?): boolean
 	return Rules.isRoundTeam(attackerTeam) and Rules.isRoundTeam(victimTeam) and attackerTeam ~= victimTeam
 end
 
+-- Can someone on `attackerTeam` hit a practice-range dummy in the lobby?
+-- Only lobby players: the range is for trying weapons between rounds, and
+-- its hits never count for points (Combat.damage skips stats for them).
+function Rules.canHitPracticeTarget(attackerTeam: string?): boolean
+	return attackerTeam == "Lobby"
+end
+
 -- Rate limit ---------------------------------------------------------------
 
 -- Lets an action through at most once every `cooldown` seconds per key
@@ -229,6 +236,15 @@ function Rules.pickArena(votes: { [any]: string }, arenaIds: { string }, roll: (
 		end
 	end
 	return leaders[math.clamp(roll(#leaders), 1, #leaders)]
+end
+
+-- Is it time for a new arena vote? `roundsPlayed` is how many rounds were
+-- fought on the current arena since it was picked (0 if none yet);
+-- `every` is Config.ArenaVoteEvery (a vote every that many rounds; bad
+-- values count as 1, a vote every round).
+function Rules.isVoteDue(roundsPlayed: number, every: unknown): boolean
+	local n = if typeof(every) == "number" and every == every then math.max(1, math.floor(every)) else 1
+	return roundsPlayed <= 0 or roundsPlayed >= n
 end
 
 return Rules

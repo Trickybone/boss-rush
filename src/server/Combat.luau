@@ -34,6 +34,18 @@ local function statsFor(player: Player): Stats
 	return stats
 end
 
+-- Clears everyone's stats for a new round (and the RoundDamage attribute
+-- spectators use to find the top damage player).
+function Combat.resetStats()
+	Combat.stats = {}
+	for _, player in Players:GetPlayers() do
+		player:SetAttribute("RoundDamage", nil)
+	end
+end
+
+-- How far lobby players' shots go (studs): enough for the practice range.
+local LOBBY_RANGE = 120
+
 local lastFired: { [Player]: { [string]: number } } = {}
 
 -- The name of the player's team, or nil.
@@ -80,13 +92,32 @@ local function humanoidFromPart(part: Instance): Humanoid?
 	return nil
 end
 
+-- A hit on a lobby practice-range dummy (made by Lobby.luau): lobby
+-- players only, any time. It shows the hit marker but counts for nothing:
+-- no stats, points or kill feed.
+local function damagePractice(attacker: Player, humanoid: Humanoid, amount: number): boolean
+	if humanoid.Health <= 0 or not Rules.canHitPracticeTarget(teamName(attacker)) then
+		return false
+	end
+	local dealt = math.min(amount, humanoid.Health)
+	humanoid:TakeDamage(amount)
+	local root = humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root then
+		Remotes.HitConfirm:FireClient(attacker, root.Position + Vector3.new(0, 3, 0), math.ceil(dealt), humanoid.Health <= 0, false)
+	end
+	return true
+end
+
 -- Deals damage if the attacker is allowed to hurt this humanoid.
 -- Returns true if damage was dealt.
 function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): boolean
+	local model = humanoid.Parent
+	if model and model:GetAttribute("PracticeTarget") then
+		return damagePractice(attacker, humanoid, amount)
+	end
 	if not Combat.enabled or humanoid.Health <= 0 then
 		return false
 	end
-	local model = humanoid.Parent
 	local victim = Players:GetPlayerFromCharacter(model)
 	local victimName
 	local victimTeam: string?
@@ -120,6 +151,7 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	local killed = humanoid.Health <= 0
 	local stats = statsFor(attacker)
 	stats.Damage += dealt
+	attacker:SetAttribute("RoundDamage", math.floor(stats.Damage)) -- for spectators
 	-- Minion kills don't count as kills (that would pay the boss-kill bonus)
 	-- and stay out of the kill feed so it doesn't fill up with them.
 	local isMinion = model ~= nil and model:GetAttribute("Minion") == true
@@ -192,7 +224,9 @@ end
 
 -- Heals a teammate (not yourself). Returns true if it healed.
 function Combat.heal(healer: Player, humanoid: Humanoid, amount: number): boolean
-	if not Combat.enabled or humanoid.Health <= 0 then
+	-- Only round players heal (lobby players have weapons for the
+	-- practice range, but can't heal each other).
+	if not Combat.enabled or humanoid.Health <= 0 or not Rules.isRoundTeam(teamName(healer)) then
 		return false
 	end
 	local target = Players:GetPlayerFromCharacter(humanoid.Parent)
@@ -312,11 +346,16 @@ local function fireProjectile(player: Player, character: Model, root: BasePart, 
 end
 
 local function onFireWeapon(player: Player, weaponName: unknown, target: unknown)
-	if not Combat.enabled or typeof(weaponName) ~= "string" then
+	if typeof(weaponName) ~= "string" then
 		return
 	end
-	if not Rules.isRoundTeam(teamName(player)) then
-		return -- lobby players aren't in the fight
+	-- Round players fire only while the round is on. Lobby players can fire
+	-- any time, but their shots only hurt practice-range dummies (see
+	-- Combat.damage), never a player.
+	local team = teamName(player)
+	local inFight = Combat.enabled and Rules.isRoundTeam(team)
+	if not (inFight or Rules.canHitPracticeTarget(team)) then
+		return
 	end
 	local character, _, root = Combat.aliveCharacter(player)
 	if not character then
@@ -339,6 +378,13 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 		end
 	else
 		def = Weapons[weaponName]
+		if def and not inFight and def.Range then
+			-- Lobby practice: a short range, so lobby shots can't reach a
+			-- fight going on in an arena (they couldn't hurt anyone there,
+			-- but tracers and explosions would still show).
+			def = table.clone(def)
+			def.Range = math.min(def.Range, LOBBY_RANGE)
+		end
 	end
 	if not def then
 		return
