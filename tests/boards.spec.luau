@@ -1,4 +1,4 @@
--- Tests for src/shared/BoardRules.luau (lobby timer board and leaderboards).
+-- Tests for src/shared/BoardRules.luau (lobby timer board).
 
 local game = require("./lib/game")
 local testkit = require("./lib/testkit")
@@ -48,35 +48,4 @@ test("waiting and unknown states", function()
 	expect.equal(Rules.timerText({ state = "Waiting" }).Headline, "Waiting for players")
 	expect.equal(Rules.timerText({}).Mode, "wait")
 	expect.equal(Rules.timerText({ state = "Ended" }).Headline, "Round over")
-end)
-
-testkit.group("topN")
-
-test("sorts high to low, ties by name, cuts to count", function()
-	local list = {
-		{ name = "b", value = 5 },
-		{ name = "a", value = 5 },
-		{ name = "c", value = 9 },
-		{ name = "d", value = 1 },
-	}
-	local top = Rules.topN(list, 3)
-	expect.equal(#top, 3)
-	expect.equal(top[1].name, "c")
-	expect.equal(top[2].name, "a")
-	expect.equal(top[3].name, "b")
-	expect.equal(list[1].name, "b", "input untouched")
-end)
-
-test("handles short and bad lists", function()
-	expect.equal(#Rules.topN({}, 10), 0)
-	local top = Rules.topN({ { name = "x", value = 0 / 0 } }, 10)
-	expect.equal(top[1].value, 0)
-end)
-
-testkit.group("totalBossWins")
-
-test("sums wins and ignores junk", function()
-	expect.equal(Rules.totalBossWins({ Brute = 3, Warlock = 2 }), 5)
-	expect.equal(Rules.totalBossWins({ Brute = -4, Warlock = "x" }), 0)
-	expect.equal(Rules.totalBossWins(nil), 0)
 end)

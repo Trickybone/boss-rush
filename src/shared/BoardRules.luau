@@ -1,4 +1,4 @@
--- Pure maths for the lobby boards (no services, no Instances), so the
+-- Pure maths for the lobby timer board (no services, no Instances), so the
 -- tests can load it. Lobby boards (src/server/LobbyBoards.luau) call these.
 
 local BoardRules = {}
@@ -52,43 +52,6 @@ function BoardRules.timerText(info: TimerInfo): TimerText
 		return { Headline = "Round over", Arena = "", Boss = "", Mode = "over" }
 	end
 	return { Headline = "Waiting for players", Arena = "", Boss = "", Mode = "wait" }
-end
-
-export type Entry = { name: string, value: number }
-
--- The best `count` entries: highest value first, ties by name. Doesn't
--- change the list it's given. Entries with a bad value count as 0.
-function BoardRules.topN(entries: { Entry }, count: number): { Entry }
-	local copy = {}
-	for _, entry in entries do
-		local value = if type(entry.value) == "number" and entry.value == entry.value then entry.value else 0
-		table.insert(copy, { name = tostring(entry.name), value = value })
-	end
-	table.sort(copy, function(a, b)
-		if a.value ~= b.value then
-			return a.value > b.value
-		end
-		return a.name < b.name
-	end)
-	local result = {}
-	for i = 1, math.min(count, #copy) do
-		result[i] = copy[i]
-	end
-	return result
-end
-
--- Total boss wins from the BossMastery table (boss id -> wins).
-function BoardRules.totalBossWins(mastery: any): number
-	if type(mastery) ~= "table" then
-		return 0
-	end
-	local total = 0
-	for _, wins in mastery do
-		if type(wins) == "number" and wins == wins and wins > 0 then
-			total += math.floor(wins)
-		end
-	end
-	return total
 end
 
 return BoardRules

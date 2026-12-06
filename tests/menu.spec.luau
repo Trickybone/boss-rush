@@ -40,6 +40,9 @@ test("computers get a column that fits the window", function()
 		expect.truthy(not layout.horizontal, "column")
 		local last = MenuRules.tilePosition(layout, #MenuRules.Tiles)
 		expect.truthy(last.Y + layout.tile.Y <= height, `fits {height}`)
+		-- The points counter (44 tall, 12 from the bottom) must stay clear.
+		expect.truthy(last.Y + layout.tile.Y <= height - 56, `clear of the counter at {height}`)
+		expect.truthy(layout.origin.X <= 10, "close to the left edge")
 		expect.truthy(layout.tile.X >= 52, "big enough")
 	end
 end)

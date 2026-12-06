@@ -194,8 +194,8 @@ function MenuTiles.start()
 		else
 			counter.AnchorPoint = Vector2.new(0, 1)
 			counter.Size = UDim2.fromOffset(150, 44)
-			-- Above the Shop button, which sits at the very bottom-left.
-			counter.Position = UDim2.new(0, 12, 1, -(12 + 40 + 8))
+			-- Bottom-left corner; the tiles stop above it (MenuRules BOTTOM_RESERVE).
+			counter.Position = UDim2.new(0, 8, 1, -12)
 		end
 	end
 	Responsive.onResize(layout)

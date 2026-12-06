@@ -14,11 +14,23 @@ local HowToPlay = {}
 -- Settings.luau, so the two buttons match).
 -- `offsetY` places it on computers; `touchRow` on phones and tablets (see
 -- Responsive.leftRow).
-function HowToPlay.sideButton(gui: ScreenGui, text: string, offsetY: number, touchRow: number): TextButton
+function HowToPlay.sideButton(
+	gui: ScreenGui,
+	text: string,
+	offsetY: number,
+	touchRow: number,
+	rightCorner: boolean?
+): TextButton
 	local button = Instance.new("TextButton")
 	button.Name = `{text}Button`
 	Responsive.onInputChanged(function(touch)
-		if touch then
+		if rightCorner then
+			-- Right edge. Computers: bottom-right, above the gadget button.
+			-- Phones: under the DEV tab at the top, clear of the jump,
+			-- sprint and ability buttons at the bottom.
+			button.AnchorPoint = Vector2.new(1, if touch then 0 else 1)
+			button.Position = if touch then UDim2.new(1, -12, 0, 56) else UDim2.new(1, -16, 1, -90)
+		elseif touch then
 			button.AnchorPoint, button.Position = Responsive.leftRow(touchRow, 12)
 		else
 			button.AnchorPoint = Vector2.new(0, 0.5)
@@ -98,7 +110,7 @@ end
 function HowToPlay.start()
 	local gui = Components.screenGui("HowToPlay", "Menu")
 
-	local openButton = HowToPlay.sideButton(gui, "?", -64, 1)
+	local openButton = HowToPlay.sideButton(gui, "?", -64, 1, true)
 
 	-- 90% of the screen, so it fits a small phone; capped by maxSize, so
 	-- computers see the same size as before.

@@ -315,22 +315,17 @@ local function buildPanel(gui: ScreenGui)
 	openButton.Parent = gui
 
 	local panel = Instance.new("Frame")
-	panel.AnchorPoint = Vector2.new(0, 0.5)
-	-- Placed now and whenever the player switches between touch and
-	-- keyboard/mouse; the panel always sits right of the DEV button.
+	panel.AnchorPoint = Vector2.new(1, 0)
+	-- A small tab in the top-right corner, clear of the tiles on the left
+	-- and the "?" button (bottom-right on computers, under this tab on
+	-- phones). The panel opens just below it.
 	Responsive.onInputChanged(function(touch)
-		if touch then
-			-- Beside the Shop button, clear of the thumbstick (see Responsive.leftRow).
-			openButton.AnchorPoint, openButton.Position = Responsive.leftRow(2, 86)
-			openButton.Size = UDim2.new(0, 60, 0, Responsive.TAP)
-		else
-			openButton.AnchorPoint = Vector2.new(0, 0.5)
-			openButton.Position = UDim2.new(0, 12, 0.5, 0)
-			openButton.Size = UDim2.new(0, 60, 0, 34)
-		end
-		panel.Position = UDim2.new(0, if touch then 156 else 82, 0.5, 0)
+		openButton.AnchorPoint = Vector2.new(1, 0)
+		openButton.Position = UDim2.new(1, -8, 0, 4)
+		openButton.Size = UDim2.new(0, 52, 0, if touch then Responsive.TAP else 26)
+		panel.Position = UDim2.new(1, -8, 0, 12 + (if touch then Responsive.TAP else 26))
 	end)
-	panel.Size = UDim2.new(0, 270, 0.75, 0)
+	panel.Size = UDim2.new(0, 270, 0.7, 0)
 	panel.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
 	panel.BackgroundTransparency = 0.05
 	panel.Active = true -- taps on the panel don't fire your weapon

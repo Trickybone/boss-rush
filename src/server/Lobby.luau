@@ -9,8 +9,8 @@
 --   Spawn        a part where players appear (can be invisible)
 --   Leaderboard  a part; the board is added to its front face
 --   ShopPrompt   a ProximityPrompt inside a part
---   TimerBoard, Board_Wins, Board_Points, Board_BossWins
---                parts that get live boards (see LobbyBoards.luau)
+--   TimerBoard   a part; the live round timer is added to its faces
+--                (see LobbyBoards.luau)
 -- If there's no Lobby model at all, a plain walled floor is made at
 -- Config.LobbyPosition.
 --
@@ -440,7 +440,7 @@ local function furnish(model: Instance)
 	})
 	sign(hint, "Waiting for the next round...", Color3.fromRGB(220, 220, 230))
 
-	LobbyBoards.furnish(model, folder, center, halfX, halfZ)
+	LobbyBoards.furnish(model, folder, center)
 	buildPracticeRange(folder, center, halfX, halfZ)
 end
 

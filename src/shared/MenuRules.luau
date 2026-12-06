@@ -43,32 +43,35 @@ export type Layout = {
 	origin: Vector2, -- top-left of the first tile, in pixels
 }
 
-local MARGIN = 12
--- The round buttons (gear, ?, ★, DEV) sit in the first 70 pixels on the left.
-local SIDE_BUTTONS = 70
+-- Small gap from the left edge: the old round side buttons are gone.
+local EDGE = 8
+-- Room kept free above the tiles for Roblox's own menu buttons (top-left)
+-- and below them for the points counter.
+local TOP_RESERVE = 60
+local BOTTOM_RESERVE = 70
 
 -- Where the tiles go. Computers: a column down the left that shrinks to
 -- fit short windows. Phones: a compact row along the top, tap-sized.
 function MenuRules.layout(screen: Vector2, touch: boolean, count: number): Layout
 	if touch then
 		local height = 48
-		local width = math.clamp(math.floor((screen.X - SIDE_BUTTONS - 150) / count) - 4, 44, 60)
+		local width = math.clamp(math.floor((screen.X - EDGE - 150) / count) - 4, 44, 60)
 		return {
 			tile = Vector2.new(width, height),
 			gap = 4,
 			horizontal = true,
-			origin = Vector2.new(SIDE_BUTTONS, MARGIN),
+			origin = Vector2.new(EDGE, TOP_RESERVE - 4),
 		}
 	end
 	local gap = 8
-	local available = screen.Y - 2 * MARGIN - 90 -- room for the points counter
+	local available = screen.Y - TOP_RESERVE - BOTTOM_RESERVE
 	local size = math.clamp(math.floor(available / count) - gap, 52, 84)
 	local total = count * size + (count - 1) * gap
 	return {
 		tile = Vector2.new(size, size),
 		gap = gap,
 		horizontal = false,
-		origin = Vector2.new(SIDE_BUTTONS, math.max(MARGIN, math.floor((screen.Y - 90 - total) / 2))),
+		origin = Vector2.new(EDGE, TOP_RESERVE + math.max(0, math.floor((available - total) / 2))),
 	}
 end
 
