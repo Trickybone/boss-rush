@@ -331,12 +331,28 @@ local function runRound()
 	else
 		announce(`{boss.DisplayName} is {def.DisplayName}! Get ready...`)
 	end
+	-- Remember where everyone spawned. The freeze only stops walking (a
+	-- client can still move its own character), so the spots are restored
+	-- right before the fight starts.
+	local spawnPivots: { [Player]: { character: Model, pivot: CFrame } } = {}
+	for _, player in participants do
+		local character = Combat.aliveCharacter(player)
+		if character then
+			spawnPivots[player] = { character = character, pivot = character:GetPivot() }
+		end
+	end
 	setFrozen(participants, true)
 	for secondsLeft = Config.CountdownTime, 1, -1 do
 		setTimeLeft(secondsLeft)
 		task.wait(1)
 	end
 	setFrozen(participants, false)
+	for player, saved in spawnPivots do
+		local character = Combat.aliveCharacter(player)
+		if character == saved.character then -- skip anyone who respawned meanwhile
+			character:PivotTo(saved.pivot)
+		end
+	end
 
 	-- Short spawn protection for fighters (damage skips anyone with a ForceField).
 	for _, player in fighters do

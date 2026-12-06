@@ -175,11 +175,19 @@ end
 -- Where a shot visually leaves the gun: the tool's Muzzle attachment, or
 -- nil if the weapon has no model or no Muzzle. Looks only; the damage ray
 -- and projectile still start where they always did.
-local function muzzlePosition(tool: Tool): Vector3?
+-- A Muzzle far from the shooter's body (a client can move its tool parts)
+-- is ignored, so a cheater can't pick where shots appear to start.
+local MAX_MUZZLE_DISTANCE = 6
+
+local function muzzlePosition(tool: Tool, root: BasePart?): Vector3?
 	local handle = tool:FindFirstChild("Handle")
 	local muzzle = handle and handle:FindFirstChild("Muzzle")
 	if muzzle and muzzle:IsA("Attachment") then
-		return muzzle.WorldPosition
+		local position = muzzle.WorldPosition
+		if root and (position - root.Position).Magnitude > MAX_MUZZLE_DISTANCE then
+			return nil
+		end
+		return position
 	end
 	return nil
 end
@@ -410,6 +418,12 @@ end
 -- boss's shots.
 local function shotFilter(player: Player, character: Model): { Instance }
 	local filter: { Instance } = { character }
+	-- Lobby players (practice range, spectators) never block round shots.
+	for _, other in Players:GetPlayers() do
+		if other ~= player and other.Character and not Rules.isRoundTeam(teamName(other)) then
+			table.insert(filter, other.Character)
+		end
+	end
 	if player ~= Combat.bossPlayer then
 		for _, name in { "GadgetWalls", "GadgetDecoys" } do
 			local folder = workspace:FindFirstChild(name)
@@ -442,12 +456,9 @@ local function shotSkin(player: Player, def): any?
 end
 
 -- Instant rays from the head toward the aim point (Hitscan and Heal kinds).
-local function fireHitscan(player: Player, character: Model, def, target: Vector3, muzzle: Vector3?)
-	local head = character:FindFirstChild("Head")
-	if not (head and head:IsA("BasePart")) then
-		return
-	end
-	local origin = head.Position
+local function fireHitscan(player: Player, character: Model, root: BasePart, def, target: Vector3, muzzle: Vector3?)
+	-- From the validated root, not the client-owned Head (same as fireProjectile).
+	local origin = root.Position + Vector3.new(0, 1.5, 0)
 	local offset = target - origin
 	if offset.Magnitude < 0.1 then
 		return
@@ -562,7 +573,7 @@ function Combat.npcAttack(actor: any, def, target: Vector3)
 		fireProjectile(actor, character, root, def, target)
 	elseif def.Kind == "Hitscan" then
 		Effects.sound(def.Name, root.Position)
-		fireHitscan(actor, character, def, target)
+		fireHitscan(actor, character, root, def, target)
 	end
 end
 
@@ -653,9 +664,9 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 		fireMelee(player, character, root, def)
 	elseif Combat.isPosition(target) then
 		if def.Kind == "Hitscan" or def.Kind == "Heal" then
-			fireHitscan(player, character, def, target :: Vector3, muzzlePosition(tool))
+			fireHitscan(player, character, root, def, target :: Vector3, muzzlePosition(tool, root))
 		elseif def.Kind == "Projectile" then
-			fireProjectile(player, character, root, def, target :: Vector3, muzzlePosition(tool))
+			fireProjectile(player, character, root, def, target :: Vector3, muzzlePosition(tool, root))
 		end
 	end
 end

@@ -22,6 +22,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Rules = require(Shared.Rules)
 local Combat = require(script.Parent.Combat)
+local Lobby = require(script.Parent.Lobby)
 
 local MovementCheck = {}
 
@@ -106,6 +107,24 @@ local function checkPlayer(player: Player, now: number, dt: number)
 	end
 end
 
+-- Lobby players (and spectators) must stay near the lobby while a round is
+-- on, so they can't walk into the arena and block shots. Anyone outside the
+-- lobby's box (plus the usual margin) is put back at the lobby spawn.
+local function checkLobbyPlayer(player: Player)
+	local character, _, root = Combat.aliveCharacter(player)
+	if not character then
+		return
+	end
+	local boxCFrame, boxSize, spawnY = Lobby.bounds()
+	local spawnPosition = Lobby.spawnPosition()
+	if not (boxCFrame and boxSize and spawnY and spawnPosition) then
+		return
+	end
+	if not Rules.isInBounds(boxCFrame, boxSize, spawnY, root.Position) then
+		character:PivotTo(CFrame.new(spawnPosition + Vector3.new(0, 5, 0)))
+	end
+end
+
 -- Where the player was at the last check that found nothing wrong, if
 -- that was in the last second; else nil. Features that reward standing
 -- somewhere (revives, supply crates) use this instead of the live
@@ -137,6 +156,10 @@ function MovementCheck.start()
 						end
 					else
 						forget(player)
+						local ok, err = pcall(checkLobbyPlayer, player)
+						if not ok then
+							warn("Lobby bounds check failed:", err)
+						end
 					end
 				end
 			else

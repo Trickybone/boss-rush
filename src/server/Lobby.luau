@@ -513,6 +513,24 @@ function Lobby.spawnPosition(): Vector3?
 	return nil
 end
 
+-- The lobby's box (CFrame, size) and the Y of its spawn, for the movement
+-- check that keeps lobby players out of a running round's arena. nil if
+-- the lobby can't be measured (then nothing is enforced).
+function Lobby.bounds(): (CFrame?, Vector3?, number?)
+	local model = activeLobby or workspace:FindFirstChild("Lobby")
+	local spawn = Lobby.spawnPosition()
+	if not (model and model:IsA("Model") and spawn) then
+		return nil, nil, nil
+	end
+	local ok, cframe, size = pcall(function()
+		return model:GetBoundingBox()
+	end)
+	if not ok then
+		return nil, nil, nil
+	end
+	return cframe, size, spawn.Y
+end
+
 -- Gives a lobby player their equipped weapon, for the practice range,
 -- replacing any weapon they already hold. (Fighters get a fresh one when
 -- they spawn into a round, so this never carries into a fight.)

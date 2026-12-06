@@ -117,6 +117,11 @@ local function stillGoing(player: Player, state: State): (Model?, Humanoid?, Bas
 	if not Combat.enabled or states[player] ~= state then
 		return nil
 	end
+	-- A downed fighter can't use gadgets; this also ends a running Medkit heal.
+	if player:GetAttribute("Downed") then
+		state.healing = false
+		return nil
+	end
 	if not (player.Team and player.Team.Name == "Players") then
 		return nil
 	end

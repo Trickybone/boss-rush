@@ -610,6 +610,15 @@ local function devRefusal(player: Player): string?
 	return nil
 end
 
+function PlayerData.devAddPoints(player: Player, amount: number): string
+	local refusal = devRefusal(player)
+	if refusal then
+		return refusal
+	end
+	PlayerData.addPoints(player, amount)
+	return `+{amount} points.`
+end
+
 function PlayerData.devAddExp(player: Player, amount: number): string
 	local refusal = devRefusal(player)
 	if refusal then

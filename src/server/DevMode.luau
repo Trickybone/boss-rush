@@ -184,8 +184,7 @@ function commands.Heal(player)
 end
 
 function commands.GivePoints(player)
-	PlayerData.addPoints(player, 1000)
-	return "+1000 points."
+	return PlayerData.devAddPoints(player, 1000)
 end
 
 -- Progression testing.
