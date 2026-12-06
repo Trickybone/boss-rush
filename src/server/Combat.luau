@@ -43,6 +43,9 @@ function Combat.resetStats()
 	end
 end
 
+-- How far lobby players' shots go (studs): enough for the practice range.
+local LOBBY_RANGE = 120
+
 local lastFired: { [Player]: { [string]: number } } = {}
 
 -- The name of the player's team, or nil.
@@ -375,6 +378,13 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 		end
 	else
 		def = Weapons[weaponName]
+		if def and not inFight and def.Range then
+			-- Lobby practice: a short range, so lobby shots can't reach a
+			-- fight going on in an arena (they couldn't hurt anyone there,
+			-- but tracers and explosions would still show).
+			def = table.clone(def)
+			def.Range = math.min(def.Range, LOBBY_RANGE)
+		end
 	end
 	if not def then
 		return

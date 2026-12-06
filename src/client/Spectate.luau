@@ -120,7 +120,11 @@ local function watch(target: Player?, what: string): boolean
 	if not freeCam then
 		workspace.CurrentCamera.CameraSubject = humanoid
 	end
-	setLabel(`Watching {what}: {target.DisplayName}`, true)
+	-- In free cam the label keeps saying so; this shows again when it ends.
+	watchedText = `Watching {what}: {target.DisplayName}`
+	if not freeCam then
+		setLabel(watchedText)
+	end
 	-- If they die, go back to the boss (after a moment to see it happen).
 	watchedDied = humanoid.Died:Connect(function()
 		task.wait(1.5)
@@ -261,15 +265,17 @@ local function onInputBegan(input: InputObject, processed: boolean)
 		lookHeld = true
 		return
 	end
-	if processed or input.UserInputType ~= Enum.UserInputType.Keyboard then
+	if processed then
 		return
 	end
-	if input.KeyCode == Enum.KeyCode.F then
+	-- Keyboard keys, or gamepad buttons (X, Y, d-pad up).
+	local key = input.KeyCode
+	if key == Enum.KeyCode.F or key == Enum.KeyCode.ButtonX then
 		toggleFreeCam()
-	elseif input.KeyCode == Enum.KeyCode.T then
+	elseif key == Enum.KeyCode.T or key == Enum.KeyCode.ButtonY then
 		stopFreeCam()
 		watchTopDamage()
-	elseif input.KeyCode == Enum.KeyCode.B then
+	elseif key == Enum.KeyCode.B or key == Enum.KeyCode.DPadUp then
 		stopFreeCam()
 		watchBoss()
 	end
@@ -348,16 +354,19 @@ local function buildUI()
 	layout.Parent = bar
 
 	watchingLabel = Instance.new("TextLabel")
+	-- Its own element just above the buttons (a child of the bar would be
+	-- lined up with the buttons by the bar's UIListLayout).
 	watchingLabel.AnchorPoint = Vector2.new(0.5, 1)
-	watchingLabel.Position = UDim2.new(0.5, 0, 0, -6)
-	watchingLabel.Size = UDim2.new(1, 0, 0, 24)
+	watchingLabel.Position = UDim2.new(0.5, 0, 1, -84 - 40 - 6)
+	watchingLabel.Size = UDim2.new(0, 410, 0, 24)
+	watchingLabel.Visible = false
 	watchingLabel.BackgroundTransparency = 1
 	watchingLabel.Font = Enum.Font.GothamBold
 	watchingLabel.TextScaled = true
 	watchingLabel.TextColor3 = Color3.new(1, 1, 1)
 	watchingLabel.TextStrokeTransparency = 0.4
 	watchingLabel.Text = "Spectating"
-	watchingLabel.Parent = bar
+	watchingLabel.Parent = gui
 
 	local bossButton = button("Boss", 1, function()
 		stopFreeCam()
@@ -372,11 +381,23 @@ local function buildUI()
 	-- Key hints like "[F]" only on computers; on phones the buttons are
 	-- taller so they're easy to tap.
 	setKeyHints = function(touchOnly: boolean)
-		for keyName, b in { B = bossButton, T = topButton, F = freeCamButton } do
+		local ok, gamepad = pcall(function()
+			return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+		end)
+		gamepad = ok and gamepad
+		local hints = {
+			{ bossButton, "B", "Up" },
+			{ topButton, "T", "Y" },
+			{ freeCamButton, "F", "X" },
+		}
+		for _, hint in hints do
+			local b = hint[1] :: TextButton
 			local base = b:GetAttribute("BaseText")
-			b.Text = if touchOnly then base else `{base} [{keyName}]`
+			b.Text = if touchOnly then base elseif gamepad then `{base} [{hint[3]}]` else `{base} [{hint[2]}]`
 		end
-		bar.Size = UDim2.new(0, 410, 0, Responsive.tapSize(40))
+		local height = Responsive.tapSize(40)
+		bar.Size = UDim2.new(0, 410, 0, height)
+		watchingLabel.Position = UDim2.new(0.5, 0, 1, -84 - height - 6)
 	end
 	Responsive.onInputChanged(setKeyHints)
 end
@@ -387,6 +408,7 @@ local function update()
 	local spectating = isSpectating()
 	if bar then
 		bar.Visible = spectating
+		watchingLabel.Visible = spectating
 	end
 	if not spectating then
 		stopFreeCam()
@@ -402,8 +424,8 @@ local function onCharacter(character: Model)
 	-- humanoid), so forget who we were watching first.
 	watched = nil
 	stopFreeCam()
-	update()
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	update() -- after the Humanoid exists, or a living player looks dead
 	humanoid.Died:Connect(function()
 		task.wait(2) -- let the player see what killed them first
 		update()

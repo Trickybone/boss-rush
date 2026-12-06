@@ -166,7 +166,9 @@ function ArenaVote.close(announce: (string) -> ()): Model?
 		announce(if forced then `Dev mode picked the arena: {arena.name}!` else `{arena.name} wins the vote!`)
 	end
 	-- Count rounds on this arena, for Config.ArenaVoteEvery. A new pick
-	-- (a vote, or a different arena) starts the count again.
+	-- (a vote, or a different arena) starts the count again. (A round that
+	-- stops during setup still counts; rare, and only matters if
+	-- ArenaVoteEvery is above 1.)
 	if wasVoting or arena.id ~= lastArenaId then
 		roundsOnArena = 0
 	end

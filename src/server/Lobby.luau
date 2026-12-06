@@ -117,7 +117,13 @@ local function practiceDummy(folder: Instance, cframe: CFrame, name: string, hea
 		return Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
 	end)
 	if not ok then
-		warn("Couldn't create a practice dummy:", model)
+		-- Try again later rather than losing this dummy for good.
+		warn("Couldn't create a practice dummy (retrying in 30 s):", model)
+		task.delay(30, function()
+			if folder.Parent then
+				practiceDummy(folder, cframe, name, health, scale, slide)
+			end
+		end)
 		return
 	end
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid?
@@ -142,9 +148,10 @@ local function practiceDummy(folder: Instance, cframe: CFrame, name: string, hea
 	model:PivotTo(start)
 	model.Parent = folder
 
+	local tween: Tween? = nil
 	if slide then
 		-- Moving the anchored root carries the whole body with it.
-		local tween = TweenService:Create(
+		tween = TweenService:Create(
 			root,
 			TweenInfo.new(2.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
 			{ CFrame = start + slide }
@@ -169,6 +176,9 @@ local function practiceDummy(folder: Instance, cframe: CFrame, name: string, hea
 	end)
 
 	humanoid.Died:Connect(function()
+		if tween then
+			tween:Cancel()
+		end
 		task.wait(PRACTICE_RESPAWN)
 		model:Destroy()
 		if folder.Parent then
@@ -181,7 +191,9 @@ end
 -- slides sideways (moving-target practice) and a big, tough boss-sized one.
 -- Skipped in lobbies too small to fit it.
 local function buildPracticeRange(folder: Instance, center: Vector3, halfX: number, halfZ: number)
-	if halfX < 16 or halfZ < 12 then
+	-- Needs room for the dummies, the firing line and the sign without
+	-- reaching the shop counter in the middle of the -Z side.
+	if halfX < 30 or halfZ < 12 then
 		return
 	end
 	local range = Instance.new("Folder")
@@ -417,7 +429,7 @@ local function furnish(model: Instance)
 	local hint = part({
 		Name = "Hint",
 		Size = Vector3.new(math.min(halfZ * 2 - 8, 40), 4, 1),
-		CFrame = facingCenter(center + Vector3.new(-(halfX - 0.5), wallHeight * 0.6, 0)),
+		CFrame = facingCenter(center + Vector3.new(-(halfX - 0.5), math.max(wallHeight * 0.6, math.min(12, wallHeight - 2)), 0)),
 		Transparency = 1,
 		CanCollide = false,
 		CanQuery = false,
