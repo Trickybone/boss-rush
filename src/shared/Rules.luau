@@ -744,4 +744,37 @@ function Rules.npcShouldUseAbility(ability: { [string]: any }, distance: number,
 	return false
 end
 
+-- Boss costumes (ServerStorage.BossModels, see BossCostume.luau) ------------
+
+-- Which colour an R15 body part takes when a costume says `StripAvatar`:
+-- "Skin" (face, hands), "Shirt" (torso and arms), "Pants" (hips, legs, feet).
+-- nil for a name that isn't a recolourable body part (HumanoidRootPart, typos).
+local COSTUME_COLOR_GROUP = {
+	Head = "Skin",
+	LeftHand = "Skin",
+	RightHand = "Skin",
+	UpperTorso = "Shirt",
+	LeftUpperArm = "Shirt",
+	RightUpperArm = "Shirt",
+	LeftLowerArm = "Shirt",
+	RightLowerArm = "Shirt",
+	LowerTorso = "Pants",
+	LeftUpperLeg = "Pants",
+	RightUpperLeg = "Pants",
+	LeftLowerLeg = "Pants",
+	RightLowerLeg = "Pants",
+	LeftFoot = "Pants",
+	RightFoot = "Pants",
+}
+
+function Rules.costumeColorGroup(partName: any): string?
+	return COSTUME_COLOR_GROUP[partName]
+end
+
+-- Can a costume part be welded to this limb? Any body part, or the root
+-- (for a cape on the back).
+function Rules.isCostumeLimb(limbName: any): boolean
+	return limbName == "HumanoidRootPart" or COSTUME_COLOR_GROUP[limbName] ~= nil
+end
+
 return Rules

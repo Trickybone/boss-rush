@@ -327,3 +327,20 @@ test("can't be bought, and aren't kept in saved data", function()
 	end
 	expect.truthy(found, "there is at least one DropOnly weapon")
 end)
+
+testkit.group("boss costumes")
+
+test("body parts have a colour group, the root and typos don't", function()
+	expect.equal(Rules.costumeColorGroup("Head"), "Skin")
+	expect.equal(Rules.costumeColorGroup("RightUpperArm"), "Shirt")
+	expect.equal(Rules.costumeColorGroup("LeftFoot"), "Pants")
+	expect.equal(Rules.costumeColorGroup("HumanoidRootPart"), nil)
+	expect.equal(Rules.costumeColorGroup(nil), nil)
+end)
+
+test("limbs for welding: body parts and the root only", function()
+	expect.equal(Rules.isCostumeLimb("UpperTorso"), true)
+	expect.equal(Rules.isCostumeLimb("HumanoidRootPart"), true)
+	expect.equal(Rules.isCostumeLimb("Torso"), false)
+	expect.equal(Rules.isCostumeLimb(5), false)
+end)

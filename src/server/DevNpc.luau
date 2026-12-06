@@ -29,6 +29,7 @@ local Config = require(Shared.Config)
 local Rules = require(Shared.Rules)
 local Combat = require(script.Parent.Combat)
 local BossAbilities = require(script.Parent.BossAbilities)
+local BossCostume = require(script.Parent.BossCostume)
 
 local DevNpc = {}
 
@@ -106,7 +107,7 @@ end
 
 -- Builds the NPC at `spot` (a floor position).
 -- Returns the actor, or nil if the model couldn't be made.
-function DevNpc.spawn(def, fighterCount: number, spot: Vector3): Actor?
+function DevNpc.spawn(def, fighterCount: number, spot: Vector3, bossId: string?): Actor?
 	local ok, model = pcall(function()
 		return Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
 	end)
@@ -123,6 +124,9 @@ function DevNpc.spawn(def, fighterCount: number, spot: Vector3): Actor?
 			part.Color = def.Color
 		end
 	end
+
+	-- After the plain colouring above, so the costume keeps its own look.
+	BossCostume.dress(model, bossId)
 
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
