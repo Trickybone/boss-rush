@@ -12,6 +12,10 @@
 -- Sounds (names from Shared.Sounds): an ability can set CastSound (played
 -- when it starts) and ImpactSound (played when it hits). Each Kind has a
 -- default for both (Summon has no default ImpactSound).
+--
+-- Progression skills: the Reload skill shortens cooldowns, and the Melee
+-- skill adds damage to Slam and Charge (close-range hits). Using an
+-- ability levels them up (see Shared/Progression.luau).
 
 local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
@@ -22,6 +26,8 @@ local Combat = require(script.Parent.Combat)
 local Effects = require(script.Parent.Effects)
 local DevMode = require(script.Parent.DevMode)
 local Rules = require(ReplicatedStorage.Shared.Rules)
+local ProgressionRules = require(ReplicatedStorage.Shared.ProgressionRules)
+local PlayerData = require(script.Parent.PlayerData)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local BossAbilities = {}
@@ -92,7 +98,7 @@ function handlers.Slam(ctx, a)
 		end
 		Effects.burst(center, a.Radius, ctx.def.Color)
 		Effects.sound(a.ImpactSound or "Slam", center)
-		Combat.blast(ctx.player, center, a.Radius, a.Damage, a.Knockback, a.Lift)
+		Combat.blast(ctx.player, center, a.Radius, Combat.meleeDamage(ctx.player, a.Damage), a.Knockback, a.Lift)
 	end)
 	return true
 end
@@ -119,7 +125,7 @@ function handlers.Charge(ctx, a)
 			for _, humanoid in Combat.humanoidsInRadius(ctx.root.Position, a.Width / 2 + 2, ctx.character) do
 				if not alreadyHit[humanoid] then
 					alreadyHit[humanoid] = true
-					if Combat.damage(ctx.player, humanoid, a.Damage) then
+					if Combat.damage(ctx.player, humanoid, Combat.meleeDamage(ctx.player, a.Damage)) then
 						Combat.push(humanoid, direction * a.Knockback + Vector3.new(0, a.Lift, 0))
 					end
 				end
@@ -483,7 +489,9 @@ local function onUseAbility(player: Player, name: unknown, target: unknown)
 	if not noCooldowns and now < Combat.bossBusyUntil then
 		return
 	end
-	if not noCooldowns and now - (lastUsed[name] or -math.huge) < ability.Cooldown then
+	-- The Reload skill shortens every cooldown a little.
+	local abilityCooldown = ProgressionRules.abilityCooldown(ability.Cooldown, Combat.skillUses(player, "Reload"))
+	if not noCooldowns and now - (lastUsed[name] or -math.huge) < abilityCooldown then
 		return
 	end
 
@@ -498,8 +506,12 @@ local function onUseAbility(player: Player, name: unknown, target: unknown)
 	if handler(ctx, ability) then
 		lastUsed[name] = now
 		Combat.bossBusyUntil = now + (ability.BusyTime or ability.WindUp or 0)
-		local cooldown = if noCooldowns then 0 else ability.Cooldown
+		local cooldown = if noCooldowns then 0 else abilityCooldown
 		player:SetAttribute(`CD_{name}`, workspace:GetServerTimeNow() + cooldown)
+		PlayerData.addSkillUses(player, "Reload", 1)
+		if ability.Kind == "Slam" or ability.Kind == "Charge" then
+			PlayerData.addSkillUses(player, "Melee", 1)
+		end
 	end
 end
 

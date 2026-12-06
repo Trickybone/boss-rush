@@ -4,8 +4,11 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
 
-local Weapons = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Weapons"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Weapons = require(Shared:WaitForChild("Weapons"))
+local ProgressionRules = require(Shared:WaitForChild("ProgressionRules"))
 local FireWeapon = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("FireWeapon")
 
 local player = Players.LocalPlayer
@@ -17,6 +20,16 @@ local hooked: { [Tool]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 local function fire(tool: Tool)
 	FireWeapon:FireServer(tool.Name, mouse.Hit.Position)
+end
+
+-- Seconds between shots: the weapon's own, sped up by its bonus stat and
+-- the Fire Rate skill, worked out the same way as on the server (which
+-- still checks every shot).
+local function cooldownFor(name: string, def): number
+	local ok, bonuses = pcall(HttpService.JSONDecode, HttpService, player:GetAttribute("WeaponBonuses") or "{}")
+	local bonus = if ok and type(bonuses) == "table" then bonuses[name] else nil
+	local fireRateUses = player:GetAttribute("Skill_FireRate") or 0
+	return ProgressionRules.applyWeaponBonus(def, bonus, fireRateUses).Cooldown
 end
 
 local function hookTool(tool: Instance)
@@ -36,9 +49,10 @@ local function hookTool(tool: Instance)
 			return
 		end
 		holding = true
+		local cooldown = cooldownFor(tool.Name, def)
 		while holding and tool.Parent == player.Character do
 			fire(tool)
-			task.wait(def.Cooldown)
+			task.wait(cooldown)
 		end
 		holding = false
 	end)

@@ -90,6 +90,18 @@ local entries: { Entry } = {
 	{ command = "GivePoints", label = function()
 		return "+1000 points"
 	end },
+	{ command = "", label = function()
+		return "PROGRESSION"
+	end },
+	{ command = "GiveExp", label = function()
+		return "+500 EXP"
+	end },
+	{ command = "AddBossWin", label = function()
+		return "+1 boss win (Next boss, or random)"
+	end },
+	{ command = "NextDay", label = function()
+		return "Daily reward: pretend a day passed"
+	end },
 }
 
 local function buildPanel(gui: ScreenGui)

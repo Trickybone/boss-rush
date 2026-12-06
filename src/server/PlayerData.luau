@@ -6,7 +6,14 @@
 --   Points          points to spend in the shop
 --   OwnedWeapons    comma-separated weapon names (what the shop shows)
 --   EquippedWeapon  the weapon you get next round
--- Points and Wins also show on the leaderboard (leaderstats).
+--   Level, LevelExp, LevelExpNeeded, TotalExp, Title, DailyStreak,
+--   Skill_<id> (uses of each skill), WeaponBonuses and BossMastery (JSON)
+--                   progression, shown on the HUD, shop and profile panel
+-- Points, Wins and Level also show on the leaderboard (leaderstats).
+--
+-- Progression (EXP, skills, weapon bonus stats, boss mastery, the daily
+-- reward) is saved in Data.Progress. The maths is in
+-- Shared/ProgressionRules.luau; the numbers are in Shared/Progression.luau.
 --
 -- DataStores only work in a published game. In Studio you must also turn
 -- on Game Settings > Security > "Enable Studio Access to API Services".
@@ -16,12 +23,15 @@
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
 local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Weapons = require(Shared.Weapons)
 local Rules = require(Shared.Rules)
+local ProgressionRules = require(Shared.ProgressionRules)
+local Progression = require(Shared.Progression)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local PlayerData = {}
@@ -53,6 +63,18 @@ local sessions: { [Player]: Session } = {}
 -- sent to all clients (an attribute), so spamming it is rate limited.
 local lastEquipAt: { [Player]: number } = {}
 local EQUIP_COOLDOWN = 0.25
+local lastTitleAt: { [Player]: number } = {}
+-- Skill uses earned this round, per player and skill (for the per-round
+-- cap in Progression.MaxSkillUsesPerRound). Cleared by startRound().
+local roundUses: { [Player]: { [string]: number } } = {}
+
+-- Every boss definition, by id (file name), for mastery titles.
+local bossDefs: { [string]: any } = {}
+for _, module in Shared.Bosses:GetChildren() do
+	if module:IsA("ModuleScript") then
+		bossDefs[module.Name] = require(module) :: any
+	end
+end
 
 -- The pure rules (default data, sanitising, shop checks) live in
 -- Shared/Rules.luau so the automated tests can check them.
@@ -103,16 +125,67 @@ local function publish(player: Player)
 	player:SetAttribute("EquippedWeapon", session.data.Equipped)
 	player:SetAttribute("Points", session.data.Points)
 
+	-- Progression.
+	local progress = session.data.Progress
+	local level, into, needed = ProgressionRules.levelFromExp(progress.Exp)
+	player:SetAttribute("Level", level)
+	player:SetAttribute("LevelExp", into)
+	player:SetAttribute("LevelExpNeeded", needed)
+	player:SetAttribute("TotalExp", progress.Exp)
+	player:SetAttribute("DailyStreak", progress.DailyStreak)
+	for id in Progression.Skills do
+		player:SetAttribute(`Skill_{id}`, progress.Skills[id] or 0)
+	end
+	player:SetAttribute("WeaponBonuses", HttpService:JSONEncode(progress.Bonuses))
+	player:SetAttribute("BossMastery", HttpService:JSONEncode(progress.Mastery))
+	-- A saved title is only shown while it's still earned (titles can be
+	-- renamed or removed in the data files).
+	local title = progress.Title
+	if title ~= "" and not ProgressionRules.isTitleEarned(progress, bossDefs, title) then
+		title = ""
+	end
+	player:SetAttribute("Title", title)
+
 	local leaderstats = player:FindFirstChild("leaderstats")
 	if leaderstats then
 		local points = leaderstats:FindFirstChild("Points") :: IntValue?
 		local wins = leaderstats:FindFirstChild("Wins") :: IntValue?
+		local levelValue = leaderstats:FindFirstChild("Level") :: IntValue?
 		if points then
 			points.Value = session.data.Points
 		end
 		if wins then
 			wins.Value = session.data.Wins
 		end
+		if levelValue then
+			levelValue.Value = level
+		end
+	end
+end
+
+-- A progression message (level up, new title, daily reward) for one
+-- player. Shown as a small note that stacks, so several at once (e.g. at
+-- the end of a round) don't hide each other or the round announcements.
+local function tell(player: Player, text: string)
+	Remotes.ProgressNotice:FireClient(player, text)
+end
+
+-- The daily login reward, once per UTC day. Only when this session's data
+-- loaded (or in Studio, where nothing is saved anyway), so a failed load
+-- can't hand out a reward that's then never recorded.
+function PlayerData.checkDaily(player: Player)
+	local session = sessions[player]
+	if not session or not (session.canSave or RunService:IsStudio()) then
+		return
+	end
+	local progress = session.data.Progress
+	local reward = ProgressionRules.claimDaily(progress, ProgressionRules.dayNumber(os.time()))
+	if reward > 0 then
+		session.data.Points += reward
+		publish(player)
+		local streak = progress.DailyStreak
+		local streakText = if streak > 1 then ` ({streak} days in a row!)` else ""
+		tell(player, `Daily reward: +{reward} points{streakText}`)
 	end
 end
 
@@ -150,6 +223,10 @@ local function load(player: Player)
 	local wins = Instance.new("IntValue")
 	wins.Name = "Wins"
 	wins.Parent = leaderstats
+	local level = Instance.new("IntValue")
+	level.Name = "Level"
+	level.Value = 1
+	level.Parent = leaderstats
 	leaderstats.Parent = player
 
 	if store then
@@ -161,6 +238,9 @@ local function load(player: Player)
 			if ok then
 				session.data = sanitize(raw)
 				session.canSave = true
+				-- Owned weapons from before bonus stats existed (and the
+				-- starter weapon on a first visit) roll their bonus now.
+				ProgressionRules.fillMissingBonuses(session.data.Progress, session.data.Owned, math.random)
 				break
 			end
 			warn(`Loading data for {player.Name} failed (attempt {attempt}):`, raw)
@@ -174,10 +254,18 @@ local function load(player: Player)
 		warn(`{player.Name} is playing without saving this session.`)
 		if RunService:IsStudio() then
 			session.data.Points = Config.StudioTestPoints or 0
+			-- So the starter weapon's bonus can be seen in Studio too.
+			ProgressionRules.fillMissingBonuses(session.data.Progress, session.data.Owned, math.random)
 		end
 	end
 	if player.Parent then
 		publish(player)
+		-- A moment later, so the player's screen is ready to show it.
+		task.delay(6, function()
+			if player.Parent then
+				PlayerData.checkDaily(player)
+			end
+		end)
 	end
 end
 
@@ -212,9 +300,12 @@ local function onBuyWeapon(player: Player, name: unknown): (boolean, string)
 	session.data.Points -= price
 	session.data.Owned[name] = true
 	session.data.Equipped = name
+	-- Every bought weapon rolls one random bonus stat (size by rarity).
+	local bonus = ProgressionRules.rollBonus(Weapons[name], math.random)
+	session.data.Progress.Bonuses[name] = bonus
 	publish(player)
 	task.spawn(save, player)
-	return true, `Bought {name}! It's equipped for next round.`
+	return true, `Bought {name}, rolled {ProgressionRules.describeBonus(bonus)}! It's equipped for next round.`
 end
 
 function PlayerData.addWin(player: Player)
@@ -223,6 +314,151 @@ function PlayerData.addWin(player: Player)
 		session.data.Wins += 1
 		publish(player)
 	end
+end
+
+-- Progression ---------------------------------------------------------------
+
+-- The player's progress (EXP, skills, bonuses...), or nil while loading.
+-- Read it freely; change it only through the functions below.
+function PlayerData.getProgress(player: Player): ProgressionRules.Progress?
+	local session = sessions[player]
+	return session and session.data.Progress
+end
+
+-- The rolled bonus stat of a weapon the player owns, or nil.
+function PlayerData.weaponBonus(player: Player, name: string): ProgressionRules.Bonus?
+	local progress = PlayerData.getProgress(player)
+	return progress and progress.Bonuses[name]
+end
+
+-- Adds EXP (from a round). Level-ups pay their rewards from
+-- Progression.LevelRewards and tell the player.
+function PlayerData.addExp(player: Player, amount: number)
+	local session = sessions[player]
+	if not session or not (amount > 0) then
+		return
+	end
+	local progress = session.data.Progress
+	local oldLevel = ProgressionRules.levelFromExp(progress.Exp)
+	progress.Exp = math.min(progress.Exp + math.floor(amount), 1e9)
+	local newLevel = ProgressionRules.levelFromExp(progress.Exp)
+	if newLevel > oldLevel then
+		local points, titles = ProgressionRules.levelRewards(oldLevel, newLevel)
+		session.data.Points += points
+		local extras = {}
+		if points > 0 then
+			table.insert(extras, `+{points} points`)
+		end
+		if #titles > 0 then
+			table.insert(extras, `new title: {table.concat(titles, ", ")}`)
+		end
+		local suffix = if #extras > 0 then `  ({table.concat(extras, ", ")})` else ""
+		tell(player, `Level up! You're level {newLevel}{suffix}`)
+	end
+	publish(player)
+end
+
+-- Clears the per-round skill use counts (called when a round starts).
+function PlayerData.startRound()
+	table.clear(roundUses)
+end
+
+-- Counts uses of a skill (Progression.Skills). Capped per round. When the
+-- skill levels up, the player is told and the new level applies at once.
+function PlayerData.addSkillUses(player: Player, skillId: string, amount: number)
+	local session = sessions[player]
+	if not session or Progression.Skills[skillId] == nil then
+		return
+	end
+	local counts = roundUses[player]
+	if not counts then
+		counts = {}
+		roundUses[player] = counts
+	end
+	local allowed = ProgressionRules.allowedUses(skillId, counts[skillId] or 0, amount)
+	if allowed <= 0 then
+		return
+	end
+	counts[skillId] = (counts[skillId] or 0) + allowed
+	local skills = session.data.Progress.Skills
+	local skill = Progression.Skills[skillId]
+	local cap = ProgressionRules.usesForLevel(skillId, skill.MaxLevel)
+	local before = skills[skillId] or 0
+	if before >= cap then
+		return -- already maxed
+	end
+	local after = math.min(before + allowed, cap)
+	skills[skillId] = after
+	local oldLevel = ProgressionRules.skillLevel(skillId, before)
+	local newLevel = ProgressionRules.skillLevel(skillId, after)
+	-- Uses change many times a second (every shot, every step), so the
+	-- attribute is only sent on a level-up; publish() at round end
+	-- refreshes the rest.
+	if newLevel > oldLevel then
+		player:SetAttribute(`Skill_{skillId}`, after)
+		local bonus = math.floor(ProgressionRules.skillBonus(skillId, after) * 1000 + 0.5) / 10
+		tell(player, `{skill.Name} is now level {newLevel}! (+{bonus}%)`)
+	end
+end
+
+-- A round won as this boss (id = the boss file's name). Unlocks mastery
+-- titles (in each boss file's Mastery list).
+function PlayerData.addBossWin(player: Player, bossId: string)
+	local session = sessions[player]
+	local def = bossDefs[bossId]
+	if not session or not def then
+		return
+	end
+	local mastery = session.data.Progress.Mastery
+	local wins = (mastery[bossId] or 0) + 1
+	mastery[bossId] = wins
+	for _, step in ProgressionRules.masterySteps(def) do
+		if step.Wins == wins then
+			tell(player, `New title unlocked: {step.Title}! Pick it in your Profile.`)
+		end
+	end
+	publish(player)
+end
+
+-- The player picks a title they've earned ("" = none). Rate limited: the
+-- title is an attribute every client receives.
+local function onSetTitle(player: Player, title: unknown)
+	local session = sessions[player]
+	if not session or typeof(title) ~= "string" then
+		return
+	end
+	local progress = session.data.Progress
+	if title ~= "" and not ProgressionRules.isTitleEarned(progress, bossDefs, title) then
+		return
+	end
+	if progress.Title == title or not Rules.throttle(lastTitleAt, player, os.clock(), EQUIP_COOLDOWN) then
+		return
+	end
+	progress.Title = title
+	publish(player)
+end
+
+-- Dev mode only (DevMode.luau checks who may call these).
+function PlayerData.devAddExp(player: Player, amount: number)
+	PlayerData.addExp(player, amount)
+end
+
+-- Pretends your last daily reward was claimed yesterday, then claims
+-- today's, so the streak can be tested without waiting a day.
+function PlayerData.devNextDay(player: Player): string
+	local session = sessions[player]
+	if not session then
+		return "Your data is still loading."
+	end
+	local progress = session.data.Progress
+	local today = ProgressionRules.dayNumber(os.time())
+	progress.DailyDay = if progress.DailyDay > 0 then today - 1 else 0
+	PlayerData.checkDaily(player)
+	return `Daily streak: {progress.DailyStreak}`
+end
+
+function PlayerData.devAddBossWin(player: Player, bossId: string)
+	PlayerData.addBossWin(player, bossId)
 end
 
 local function onEquipWeapon(player: Player, name: unknown)
@@ -250,6 +486,8 @@ function PlayerData.start()
 		save(player)
 		sessions[player] = nil
 		lastEquipAt[player] = nil
+		lastTitleAt[player] = nil
+		roundUses[player] = nil
 	end)
 
 	-- When the server shuts down, save everyone before it closes.
@@ -279,6 +517,7 @@ function PlayerData.start()
 
 	Remotes.EquipWeapon.OnServerEvent:Connect(onEquipWeapon)
 	Remotes.BuyWeapon.OnServerInvoke = onBuyWeapon
+	Remotes.SetTitle.OnServerEvent:Connect(onSetTitle)
 end
 
 return PlayerData

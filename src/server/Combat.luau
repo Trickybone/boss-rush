@@ -8,8 +8,10 @@ local RunService = game:GetService("RunService")
 
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Rules = require(ReplicatedStorage.Shared.Rules)
+local ProgressionRules = require(ReplicatedStorage.Shared.ProgressionRules)
 local Effects = require(script.Parent.Effects)
 local DevMode = require(script.Parent.DevMode)
+local PlayerData = require(script.Parent.PlayerData)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local Combat = {}
@@ -39,6 +41,17 @@ local lastFired: { [Player]: { [string]: number } } = {}
 -- The name of the player's team, or nil.
 local function teamName(player: Player): string?
 	return player.Team and player.Team.Name
+end
+
+-- How many times the player has used a skill (Progression.Skills).
+function Combat.skillUses(player: Player, skillId: string): number
+	local progress = PlayerData.getProgress(player)
+	return progress and progress.Skills[skillId] or 0
+end
+
+-- The boss's close-range damage after its Melee skill.
+function Combat.meleeDamage(player: Player, damage: number): number
+	return damage * ProgressionRules.meleeMultiplier(Combat.skillUses(player, "Melee"))
 end
 
 -- Returns character, humanoid, root part if the player is alive, else nil.
@@ -120,6 +133,9 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	local killed = humanoid.Health <= 0
 	local stats = statsFor(attacker)
 	stats.Damage += dealt
+	if victim then
+		PlayerData.addSkillUses(victim, "Regen", dealt) -- Health Regen grows from damage taken
+	end
 	-- Minion kills don't count as kills (that would pay the boss-kill bonus)
 	-- and stay out of the kill feed so it doesn't fill up with them.
 	local isMinion = model ~= nil and model:GetAttribute("Minion") == true
@@ -337,11 +353,19 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 		if Combat.bossDef and weaponName == Combat.bossDef.Attack.Name then
 			def = Combat.bossDef.Attack
 		end
-	else
+	elseif Weapons[weaponName] then
 		def = Weapons[weaponName]
 	end
 	if not def then
 		return
+	end
+	-- Progression: the weapon's rolled bonus stat (fighters' bought
+	-- weapons), the Fire Rate skill and, for the boss's melee attack, the
+	-- Melee skill. applyWeaponBonus returns a changed copy.
+	local bonus = if player == Combat.bossPlayer then nil else PlayerData.weaponBonus(player, weaponName)
+	def = ProgressionRules.applyWeaponBonus(def, bonus, Combat.skillUses(player, "FireRate"))
+	if def.Kind == "Melee" then
+		def.Damage = Combat.meleeDamage(player, def.Damage)
 	end
 
 	-- Cooldown, with a little slack for network jitter.
@@ -355,6 +379,8 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 		return
 	end
 	times[weaponName] = now
+	-- Skills level up from use (capped per round in PlayerData).
+	PlayerData.addSkillUses(player, if def.Kind == "Melee" then "Melee" else "FireRate", 1)
 	if def.Kind ~= "Melee" then
 		Effects.sound(weaponName, root.Position)
 	end

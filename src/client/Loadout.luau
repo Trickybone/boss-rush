@@ -5,12 +5,14 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Weapons = require(Shared:WaitForChild("Weapons"))
 local Rarities = require(Shared:WaitForChild("Rarities"))
 local Rules = require(Shared:WaitForChild("Rules"))
+local ProgressionRules = require(Shared:WaitForChild("ProgressionRules"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Responsive = require(script.Parent.Responsive)
 
@@ -18,7 +20,7 @@ local player = Players.LocalPlayer
 
 local Loadout = {}
 
-type Row = { name: string, price: number, button: TextButton }
+type Row = { name: string, price: number, button: TextButton, bonusLabel: TextLabel }
 
 local GOLD = Color3.fromRGB(255, 200, 60)
 
@@ -54,6 +56,22 @@ local function statLine(weapon): string
 end
 
 local priceOf = Rules.priceOf -- the same price the server charges
+
+-- Each owned weapon's rolled bonus stat (sent by the server as JSON).
+local function weaponBonuses(): { [string]: any }
+	local ok, bonuses = pcall(HttpService.JSONDecode, HttpService, player:GetAttribute("WeaponBonuses") or "{}")
+	return if ok and type(bonuses) == "table" then bonuses else {}
+end
+
+-- "Bonus: +12% Damage" for an owned weapon, or what buying it can roll.
+local function bonusLine(name: string, owned: boolean, bonuses: { [string]: any }): string
+	local bonus = bonuses[name]
+	if owned and bonus then
+		return `Bonus: {ProgressionRules.describeBonus(bonus)}`
+	end
+	local low, high = ProgressionRules.bonusRange(Weapons[name])
+	return `Rolls a random bonus stat: +{math.floor(low * 100 + 0.5)}–{math.floor(high * 100 + 0.5)}%`
+end
 
 local function ownedSet(): { [string]: boolean }
 	local set = {}
@@ -192,8 +210,11 @@ function Loadout.start()
 		local owned = ownedSet()
 		local equipped = player:GetAttribute("EquippedWeapon")
 		local points = player:GetAttribute("Points") or 0
+		local bonuses = weaponBonuses()
 		pointsLabel.Text = `{points} points`
 		for _, row in rows do
+			row.bonusLabel.Text = bonusLine(row.name, owned[row.name] == true, bonuses)
+			row.bonusLabel.TextColor3 = if owned[row.name] and bonuses[row.name] then GOLD else Color3.fromRGB(130, 130, 140)
 			local button = row.button
 			if row.name == equipped then
 				button.Text = "Equipped"
@@ -245,7 +266,7 @@ function Loadout.start()
 
 		local rowFrame = Instance.new("Frame")
 		rowFrame.LayoutOrder = index
-		rowFrame.Size = UDim2.new(1, -10, 0, 64)
+		rowFrame.Size = UDim2.new(1, -10, 0, 78)
 		rowFrame.BackgroundColor3 = Color3.fromRGB(38, 38, 48)
 		corner(rowFrame, 8)
 		rowFrame.Parent = list
@@ -283,6 +304,16 @@ function Loadout.start()
 			Text = statLine(weapon),
 		}).Parent = rowFrame
 
+		-- The weapon's rolled bonus stat (filled in by refresh).
+		local bonusLabel = text({
+			Position = UDim2.new(0, 18, 0, 58),
+			Size = UDim2.new(1, -150, 0, 16),
+			TextSize = 12,
+			Font = Enum.Font.GothamBold,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		})
+		bonusLabel.Parent = rowFrame
+
 		local button = Instance.new("TextButton")
 		button.AnchorPoint = Vector2.new(1, 0.5)
 		button.Position = UDim2.new(1, -10, 0.5, 0)
@@ -293,7 +324,7 @@ function Loadout.start()
 		corner(button, 8)
 		button.Parent = rowFrame
 
-		local row: Row = { name = name, price = priceOf(weapon), button = button }
+		local row: Row = { name = name, price = priceOf(weapon), button = button, bonusLabel = bonusLabel }
 		button.Activated:Connect(function()
 			onRowClicked(row)
 		end)
@@ -325,6 +356,7 @@ function Loadout.start()
 	player:GetAttributeChangedSignal("OwnedWeapons"):Connect(refresh)
 	player:GetAttributeChangedSignal("EquippedWeapon"):Connect(refresh)
 	player:GetAttributeChangedSignal("Points"):Connect(refresh)
+	player:GetAttributeChangedSignal("WeaponBonuses"):Connect(refresh)
 	refresh()
 
 	-- Points summary after each round.

@@ -20,11 +20,13 @@ local Config = require(Shared.Config)
 local Combat = require(script.Parent.Combat)
 local BossAbilities = require(script.Parent.BossAbilities)
 local PlayerData = require(script.Parent.PlayerData)
+local Skills = require(script.Parent.Skills)
 local Lobby = require(script.Parent.Lobby)
 local DevMode = require(script.Parent.DevMode)
 local ArenaVote = require(script.Parent.ArenaVote)
 local MovementCheck = require(script.Parent.MovementCheck)
 local Rules = require(Shared.Rules)
+local ProgressionRules = require(Shared.ProgressionRules)
 local Weapons = require(Shared.Weapons)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -125,6 +127,7 @@ local function setUpBoss(player: Player, def, fighterCount: number): boolean
 	humanoid.MaxHealth = maxHealth
 	humanoid.Health = maxHealth
 	humanoid.WalkSpeed = def.WalkSpeed
+	Skills.applyMoveSpeed(player, humanoid) -- Move Speed skill
 
 	local highlight = Instance.new("Highlight")
 	highlight.FillColor = def.Color
@@ -151,6 +154,7 @@ local function setUpFighter(player: Player)
 	tool.Parent = player.Backpack
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
+		Skills.applyMoveSpeed(player, humanoid) -- Move Speed skill
 		humanoid:EquipTool(tool)
 	end
 end
@@ -250,6 +254,7 @@ local function runRound()
 	setState("Starting")
 	ReplicatedStorage:SetAttribute("BossLow", false)
 	Combat.stats = {}
+	PlayerData.startRound() -- new per-round skill use caps
 	Combat.bossPlayer = boss
 	Combat.bossDef = def
 	ReplicatedStorage:SetAttribute("BossUserId", boss.UserId)
@@ -360,10 +365,17 @@ local function runRound()
 			local won = if isBoss then not fightersWon else fightersWon
 			if won then
 				PlayerData.addWin(player)
+				if isBoss then
+					PlayerData.addBossWin(player, chosen.id) -- boss mastery
+				end
 			end
 			-- The maths is in Shared/Rules.luau (tested in tests/rules.spec.luau).
 			local points, breakdown = Rules.roundPoints(Combat.stats[player], isBoss, won, fightSeconds)
 			PlayerData.addPoints(player, points)
+			-- EXP follows the points (Shared/Progression.luau).
+			PlayerData.addExp(player, ProgressionRules.expForPoints(points))
+			-- Someone who's been on since yesterday gets today's reward.
+			PlayerData.checkDaily(player)
 			Remotes.RoundSummary:FireClient(player, points, breakdown, won)
 		end
 	end

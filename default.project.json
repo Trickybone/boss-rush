@@ -40,6 +40,12 @@
         },
         "VoteArena": {
           "$className": "RemoteEvent"
+        },
+        "SetTitle": {
+          "$className": "RemoteEvent"
+        },
+        "ProgressNotice": {
+          "$className": "RemoteEvent"
         }
       },
       "ArenaVote": {

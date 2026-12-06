@@ -157,6 +157,28 @@ function commands.GivePoints(player)
 	return "+1000 points."
 end
 
+-- Progression testing.
+function commands.GiveExp(player)
+	PlayerData.devAddExp(player, 500)
+	return "+500 EXP."
+end
+
+function commands.NextDay(player)
+	return PlayerData.devNextDay(player)
+end
+
+-- A boss win for the boss picked in "Next boss" (or a random one).
+function commands.AddBossWin(player)
+	local folder = Shared.Bosses
+	local bossId = DevMode.bossType
+	if bossId == "" then
+		local modules = folder:GetChildren()
+		bossId = modules[math.random(1, #modules)].Name
+	end
+	PlayerData.devAddBossWin(player, bossId)
+	return `+1 win as {bossId}.`
+end
+
 function commands.StartNow()
 	local state = ReplicatedStorage:GetAttribute("RoundState")
 	if state ~= "Waiting" and state ~= "Intermission" then
