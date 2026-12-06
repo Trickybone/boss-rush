@@ -121,7 +121,9 @@ local function spawnAt(player: Player, kind: string, spread: number, height: num
 	local offset = Vector3.new((math.random() - 0.5) * spread, height or 5, (math.random() - 0.5) * spread)
 	local pivot = CFrame.new(spawnPosition(kind) + offset)
 	character:PivotTo(pivot)
-	placedPivots[player] = { character = character, pivot = pivot }
+	if kind ~= "Lobby" then
+		placedPivots[player] = { character = character, pivot = pivot }
+	end
 	return character
 end
 

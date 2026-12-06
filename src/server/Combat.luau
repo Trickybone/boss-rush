@@ -184,7 +184,7 @@ local function muzzlePosition(tool: Tool, root: BasePart?): Vector3?
 	local muzzle = handle and handle:FindFirstChild("Muzzle")
 	if muzzle and muzzle:IsA("Attachment") then
 		local position = muzzle.WorldPosition
-		if root and (position - root.Position).Magnitude > MAX_MUZZLE_DISTANCE then
+		if root and (position - root.Position).Magnitude > MAX_MUZZLE_DISTANCE * (root.Parent :: Model):GetScale() then
 			return nil
 		end
 		return position
