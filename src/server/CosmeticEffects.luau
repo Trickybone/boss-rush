@@ -9,6 +9,7 @@
 --   KillEffect  Combat calls killEffect() when your hit is a kill
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 
 local PlayerData = require(script.Parent.PlayerData)
 local Effects = require(script.Parent.Effects)
@@ -16,6 +17,15 @@ local Effects = require(script.Parent.Effects)
 local CosmeticEffects = {}
 
 local TRAIL_NAME = "CosmeticTrail"
+-- The trail (its Cosmetics.luau entry) each player's character shows now,
+-- false for none, so equipping something else doesn't rebuild it.
+local shownTrail: { [Player]: any } = {}
+
+-- Every trail being shown, and where its character was last frame. When a
+-- character is teleported (spawning in the arena, the boss's Blink) the
+-- trail is cleared, so it doesn't draw a streak across the map.
+local TELEPORT_DISTANCE = 30 -- studs in one frame
+local activeTrails: { [Trail]: { root: BasePart, last: Vector3 } } = {}
 
 -- Removes the old trail (if any) and adds the equipped one.
 local function applyTrail(player: Player)
@@ -33,6 +43,7 @@ local function applyTrail(player: Player)
 	end
 
 	local item = PlayerData.getCosmetic(player, "Trail")
+	shownTrail[player] = item or false
 	if not item then
 		return
 	end
@@ -56,6 +67,10 @@ local function applyTrail(player: Player)
 	trail.LightEmission = 0.6
 	trail.FaceCamera = true
 	trail.Parent = root
+	activeTrails[trail] = { root = root, last = root.Position }
+	trail.Destroying:Connect(function()
+		activeTrails[trail] = nil
+	end)
 end
 
 local function onCharacterAdded(player: Player, character: Model)
@@ -73,9 +88,13 @@ local function watchPlayer(player: Player)
 	if player.Character then
 		task.spawn(onCharacterAdded, player, player.Character)
 	end
-	-- Equipping or taking off a trail in the shop shows at once.
+	-- Equipping or taking off a trail in the shop shows at once. Other
+	-- cosmetics change this attribute too: only rebuild if the trail changed.
 	player:GetAttributeChangedSignal("EquippedCosmetics"):Connect(function()
-		applyTrail(player)
+		local item = PlayerData.getCosmetic(player, "Trail")
+		if shownTrail[player] ~= (item or false) then
+			applyTrail(player)
+		end
 	end)
 end
 
@@ -123,6 +142,22 @@ end
 
 function CosmeticEffects.start()
 	Players.PlayerAdded:Connect(watchPlayer)
+	Players.PlayerRemoving:Connect(function(player)
+		shownTrail[player] = nil
+	end)
+	RunService.Heartbeat:Connect(function()
+		for trail, info in activeTrails do
+			if not trail:IsDescendantOf(workspace) then
+				activeTrails[trail] = nil -- its character is gone
+				continue
+			end
+			local position = info.root.Position
+			if (position - info.last).Magnitude > TELEPORT_DISTANCE then
+				trail:Clear()
+			end
+			info.last = position
+		end
+	end)
 	for _, player in Players:GetPlayers() do
 		watchPlayer(player)
 	end

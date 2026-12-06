@@ -19,6 +19,10 @@ local STAT_FIELDS = {
 	"Speed", "Radius", "Knockback", "Scale", "Pellets", "Spread", "JumpPower",
 }
 
+-- Weapon skin materials that stay easy to see (no Glass or ForceField:
+-- faint shots would be harder for the boss to dodge).
+local SOLID_MATERIALS = { Neon = true, SmoothPlastic = true, Foil = true, Metal = true }
+
 -- Any cosmetic id of a category, for the rule tests.
 local function anyOf(category: string): string
 	for id, item in Cosmetics do
@@ -46,6 +50,7 @@ for id, item in Cosmetics do
 		end
 		if item.Category == "WeaponSkin" then
 			expect.type(item.Material, "EnumItem", `{id}.Material`)
+			expect.truthy(SOLID_MATERIALS[item.Material.Name], `{id}.Material is Neon, SmoothPlastic, Foil or Metal`)
 		elseif item.Category == "Trail" then
 			expect.type(item.Color2, "Color3", `{id}.Color2`)
 			expect.positive(item.Width, `{id}.Width`)

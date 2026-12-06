@@ -133,8 +133,9 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	local root = humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
 		Remotes.HitConfirm:FireClient(attacker, root.Position + Vector3.new(0, 3, 0), math.ceil(dealt), killed, false)
-		if killed then
-			CosmeticEffects.killEffect(attacker, root.Position) -- looks only
+		if killed and not isMinion then
+			-- Looks only. Not for minions: the Summoner makes lots of them.
+			CosmeticEffects.killEffect(attacker, root.Position)
 		end
 	end
 	return true
@@ -227,9 +228,10 @@ local function spreadDirection(direction: Vector3, degrees: number): Vector3
 end
 
 -- A fighter's weapon skin (Cosmetics.luau), or nil. It only recolours
--- shots; the boss's attacks keep their own colours.
-local function shotSkin(player: Player): any?
-	if player == Combat.bossPlayer then
+-- shots. The boss's attacks and heal beams keep their own colours, so
+-- everyone can still tell what a shot is.
+local function shotSkin(player: Player, def): any?
+	if player == Combat.bossPlayer or def.Kind == "Heal" then
 		return nil
 	end
 	return CosmeticEffects.weaponSkin(player)
@@ -251,7 +253,7 @@ local function fireHitscan(player: Player, character: Model, def, target: Vector
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character }
-	local skin = shotSkin(player)
+	local skin = shotSkin(player, def)
 
 	for _ = 1, def.Pellets or 1 do
 		local direction = spreadDirection(aim, def.Spread or 0) * def.Range
@@ -295,7 +297,7 @@ local function fireProjectile(player: Player, character: Model, root: BasePart, 
 		return
 	end
 	local direction = offset.Unit
-	local skin = shotSkin(player)
+	local skin = shotSkin(player, def)
 	local color = if skin then skin.Color else def.Color
 
 	local ball = Effects.part(color)

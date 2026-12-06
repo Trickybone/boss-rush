@@ -15,7 +15,9 @@
 --
 -- Per category:
 --   WeaponSkin  recolours your shots (tracers and rockets): Color and
---               Material (an Enum.Material, e.g. Neon, ForceField, Glass).
+--               Material. Only solid, easy-to-see materials (Neon,
+--               SmoothPlastic, Foil, Metal): a see-through shot would be
+--               harder for the boss to dodge, which would be an advantage.
 --   Trail       a streak behind you while you move: Color (start) and
 --               Color2 (end), Width (studs), Lifetime (seconds).
 --   BossSkin    recolours one boss when you're picked as it: Boss (the
@@ -42,20 +44,20 @@ local Cosmetics = {
 	FrostRounds = {
 		Category = "WeaponSkin",
 		DisplayName = "Frost Rounds",
-		Description = "Icy blue, glassy shots.",
+		Description = "Icy blue, shiny shots.",
 		Price = 500,
 		Order = 2,
 		Color = Color3.fromRGB(140, 210, 255),
-		Material = Enum.Material.Glass,
+		Material = Enum.Material.Foil,
 	},
 	PhantomRounds = {
 		Category = "WeaponSkin",
 		DisplayName = "Phantom Rounds",
-		Description = "Shimmering violet force-field shots.",
+		Description = "Bright violet shots.",
 		Price = 900,
 		Order = 3,
 		Color = Color3.fromRGB(170, 90, 255),
-		Material = Enum.Material.ForceField,
+		Material = Enum.Material.Neon,
 	},
 
 	-- Trails ---------------------------------------------------------------
