@@ -81,5 +81,5 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
 - [ ] **Global leaderboard** (Code): top wins across all servers (OrderedDataStore).
 - [ ] **Daily login reward** (Code): bonus points once per day.
 - [ ] **Cosmetics shop** (Code): boss skins / trails to spend points on once
-  players own every weapon.
+  players own every weapon. [ready for review: claude/cosmetics-e90df5]
 - [ ] **Game Pass: double points** (Code + You).
