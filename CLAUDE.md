@@ -147,7 +147,7 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
   `Combat.isRealPlayer` before sending anything to its client); the models
   live in `workspace.DevNpcBoss` and are removed at round end. These rounds
   pay no wins, mastery, points, EXP or daily reward (`RoundStats.finish`
-  `devNpc` flag), so they never change a save. New testing tools go in
+  `devNpc` flag) and grow no skills (`PlayerData.skillsPaused`), so they never change a save. New testing tools go in
   `src/server/DevMode.luau` and must stay server-checked.
 - `Config.StudioUnlockAll` / `Config.StudioTestPoints` help test the shop in
   Studio. DataStores only work in a published game with "Enable Studio

@@ -285,6 +285,7 @@ local function runRound()
 	end
 	Combat.bossPlayer = boss
 	Combat.bossDef = def
+	PlayerData.skillsPaused = npcRound
 	ReplicatedStorage:SetAttribute("BossIsNpc", npcRound) -- the client finds the NPC's model, not a player
 	ReplicatedStorage:SetAttribute("BossUserId", boss.UserId)
 	ReplicatedStorage:SetAttribute("BossName", if npcRound then boss.DisplayName else def.DisplayName)
@@ -438,6 +439,7 @@ local function cleanUpRound()
 	DevMode.clearDummies()
 	BossAbilities.clearMinions() -- the Summoner's minions
 	DevNpc.clear() -- the dev solo NPC boss
+	PlayerData.skillsPaused = false
 	Gadgets.clear() -- fighters' gadgets, decoys and shield walls
 	-- Round features: nothing they made or changed outlives the round.
 	-- Each in a pcall: a problem in one must never stop the round loop.
