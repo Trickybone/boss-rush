@@ -256,7 +256,11 @@ test("every item has a name, a weight and does something", function()
 	for i, item in SupplyDrops do
 		expect.type(item.Name, "string", `SupplyDrops[{i}].Name`)
 		expect.positive(item.Weight, `SupplyDrops[{i}].Weight`)
-		expect.truthy(item.Heal or item.Damage or item.Speed, `SupplyDrops[{i}] heals or boosts`)
+		expect.truthy(item.Heal or item.Damage or item.Speed or item.Weapon, `SupplyDrops[{i}] heals, boosts or gives a weapon`)
+		if item.Weapon then
+			expect.truthy(Weapons[item.Weapon], `SupplyDrops[{i}].Weapon "{item.Weapon}" is in Weapons.luau`)
+			expect.truthy(Weapons[item.Weapon].DropOnly, `SupplyDrops[{i}].Weapon "{item.Weapon}" is DropOnly`)
+		end
 		if item.Damage or item.Speed then
 			expect.positive(item.Duration, `SupplyDrops[{i}].Duration`)
 		end

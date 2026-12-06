@@ -18,6 +18,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Rules = require(Shared.Rules)
 local Items = require(Shared.SupplyDrops)
+local Weapons = require(Shared.Weapons)
 local Combat = require(script.Parent.Combat)
 local Buffs = require(script.Parent.Buffs)
 local MovementCheck = require(script.Parent.MovementCheck)
@@ -28,6 +29,7 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local SupplyDrops = {}
 
 local CRATE_COLOR = Color3.fromRGB(255, 200, 60)
+local MYTHIC_COLOR = Color3.fromRGB(255, 60, 120)
 local FALL_HEIGHT = 120
 
 local roundId = 0
@@ -84,10 +86,25 @@ local function giveItem(player: Player, item)
 			end
 		end)
 	end
+	if item.Weapon then
+		-- A Mythic weapon: a tool just for this round. It's destroyed with the
+		-- character (back to the lobby), and Lobby/RoundManager remove
+		-- fighter weapons anyway when the round ends.
+		local def = Weapons[item.Weapon]
+		local backpack = player:FindFirstChildOfClass("Backpack")
+		local character = player.Character
+		if def and backpack and character and not backpack:FindFirstChild(item.Weapon) and not character:FindFirstChild(item.Weapon) then
+			local tool = Combat.makeTool(item.Weapon, def.Description)
+			tool.Parent = backpack
+			humanoid:EquipTool(tool)
+		end
+		Remotes.Announce:FireAllClients(`{player.DisplayName} found the MYTHIC {item.Name}!`)
+		return
+	end
 	Remotes.Announce:FireAllClients(`{player.DisplayName} grabbed a {item.Name}!`)
 end
 
-local function makeCrate(position: Vector3): Part
+local function makeCrate(position: Vector3, mythic: boolean): Part
 	local crate = Instance.new("Part")
 	crate.Name = "SupplyCrate"
 	crate.Anchored = true
@@ -96,22 +113,23 @@ local function makeCrate(position: Vector3): Part
 	crate.CanTouch = false
 	crate.Size = Vector3.new(4, 4, 4)
 	crate.Material = Enum.Material.WoodPlanks
-	crate.Color = CRATE_COLOR
+	local color = if mythic then MYTHIC_COLOR else CRATE_COLOR
+	crate.Color = color
 	crate.Position = position
 
 	local light = Instance.new("PointLight")
-	light.Color = CRATE_COLOR
-	light.Range = 14
-	light.Brightness = 2
+	light.Color = color
+	light.Range = if mythic then 28 else 14
+	light.Brightness = if mythic then 4 else 2
 	light.Parent = crate
 
 	local glow = Instance.new("Highlight")
 	glow.FillTransparency = 1
-	glow.OutlineColor = CRATE_COLOR
+	glow.OutlineColor = color
 	glow.Parent = crate
 
 	local tag = Instance.new("BillboardGui")
-	tag.Size = UDim2.new(0, 120, 0, 30)
+	tag.Size = UDim2.new(0, 180, 0, 30)
 	tag.StudsOffset = Vector3.new(0, 4, 0)
 	tag.AlwaysOnTop = true
 	tag.MaxDistance = 250
@@ -120,9 +138,9 @@ local function makeCrate(position: Vector3): Part
 	text.BackgroundTransparency = 1
 	text.Font = Enum.Font.GothamBlack
 	text.TextSize = 18
-	text.TextColor3 = CRATE_COLOR
+	text.TextColor3 = color
 	text.TextStrokeTransparency = 0.3
-	text.Text = "SUPPLIES"
+	text.Text = if mythic then "MYTHIC SUPPLIES" else "SUPPLIES"
 	text.Parent = tag
 	tag.Parent = crate
 	return crate
@@ -148,9 +166,15 @@ function SupplyDrops.drop(): boolean
 	local rules = Config.Rounds
 	local resting = ground + Vector3.new(0, 2, 0)
 
-	Remotes.Announce:FireAllClients("Supply drop incoming!")
-	Effects.circle(ground, 4, rules.SupplyFallTime, CRATE_COLOR)
-	local crate = makeCrate(resting + Vector3.new(0, FALL_HEIGHT, 0))
+	-- What's inside is rolled now, so a Mythic crate can look special.
+	local item = Rules.pickWeighted(Items, math.random())
+	if not item then
+		return false
+	end
+	local mythic = item.Weapon ~= nil
+	Remotes.Announce:FireAllClients(if mythic then "A MYTHIC supply drop is incoming!" else "Supply drop incoming!")
+	Effects.circle(ground, if mythic then 6 else 4, rules.SupplyFallTime, if mythic then MYTHIC_COLOR else CRATE_COLOR)
+	local crate = makeCrate(resting + Vector3.new(0, FALL_HEIGHT, 0), mythic)
 	crate.Parent = folder()
 	TweenService:Create(crate, TweenInfo.new(rules.SupplyFallTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 		Position = resting,
@@ -179,10 +203,7 @@ function SupplyDrops.drop(): boolean
 			for player in closeNow do
 				if closeBefore[player] then
 					crate:Destroy()
-					local item = Rules.pickWeighted(Items, math.random())
-					if item then
-						giveItem(player, item)
-					end
+					giveItem(player, item) -- only the first fighter there gets it
 					return
 				end
 			end

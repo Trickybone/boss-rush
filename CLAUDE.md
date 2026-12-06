@@ -65,6 +65,9 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
      (`Config.BossQueue`, off by default, is an optional queue the owner
      can try; leave it off unless the owner turns it on.)
    - Weapons are bought with points earned in rounds. No random loot drops.
+   - Mythic weapons (`DropOnly = true` in `Weapons.luau`) are never sold or saved:
+     a rare supply crate gives one to the first fighter who grabs it, for that
+     round only. `Config.FightMusicOn` (false) keeps the fight music off.
    - Cosmetics (`src/shared/Cosmetics.luau`: weapon skins, trails, boss
      skins, kill effects) are also bought with points and **never change
      stats**: only colours, materials and sounds. A new one is a new entry

@@ -17,7 +17,7 @@ local ProgressionRules = game.load("Shared/ProgressionRules")
 -- A weapon that costs points (any non-starter weapon), for shop tests.
 local function pricyWeapon(): (string, number)
 	for name, weapon in Weapons do
-		if name ~= Config.StarterWeapon then
+		if name ~= Config.StarterWeapon and not weapon.DropOnly then
 			return name, Rules.priceOf(weapon)
 		end
 	end
@@ -36,7 +36,7 @@ test("a weapon's own Price overrides its rarity", function()
 end)
 
 test("an unknown rarity costs 0", function()
-	expect.equal(Rules.priceOf({ Rarity = "Mythic" }), 0)
+	expect.equal(Rules.priceOf({ Rarity = "NoSuchTier" }), 0)
 end)
 
 testkit.group("defaultData")
@@ -310,4 +310,20 @@ test("lobby players still can't hurt anyone in or out of a round", function()
 	expect.equal(Rules.isEnemy("Lobby", "Boss"), false)
 	expect.equal(Rules.isEnemy("Lobby", "Lobby"), false)
 	expect.equal(Rules.isEnemy("Players", "Lobby"), false)
+end)
+
+testkit.group("DropOnly (Mythic) weapons")
+
+test("can't be bought, and aren't kept in saved data", function()
+	local found = false
+	for name, weapon in Weapons do
+		if weapon.DropOnly then
+			found = true
+			local ok = Rules.checkPurchase(Rules.defaultData(), name)
+			expect.falsy(ok, `{name} can't be bought`)
+			local data = Rules.sanitize({ Owned = { [name] = true } })
+			expect.falsy(data.Owned[name], `{name} isn't saved as owned`)
+		end
+	end
+	expect.truthy(found, "there is at least one DropOnly weapon")
 end)

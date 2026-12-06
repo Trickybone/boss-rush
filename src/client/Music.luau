@@ -6,7 +6,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-local Sounds = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Sounds"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Sounds = require(Shared:WaitForChild("Sounds"))
 local SoundPlayer = require(script.Parent.SoundPlayer)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -63,7 +65,8 @@ local function onStateChanged()
 		setEnraged(false)
 	end
 	if state == "Starting" or state == "Active" then
-		switchTo("FightMusic")
+		-- Silence during a fight while Config.FightMusicOn is false.
+		switchTo(if Config.FightMusicOn then "FightMusic" else nil)
 	elseif state == "Ended" then
 		switchTo(nil)
 	else

@@ -105,7 +105,7 @@ end
 
 -- Can the player use this weapon right now?
 function PlayerData.canUse(player: Player, name: string): boolean
-	if Weapons[name] == nil then
+	if Weapons[name] == nil or Weapons[name].DropOnly then
 		return false
 	end
 	return studioUnlockAll or PlayerData.isUnlocked(player, name)

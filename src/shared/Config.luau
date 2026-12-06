@@ -9,6 +9,7 @@ local Config = {
 	RoundTime = 300, -- when time runs out, the boss wins
 	EndScreenTime = 6,
 	LobbyRespawnTime = 3,
+	FightMusicOn = false, -- fight music is off for now; set true to bring it back (client/Music.luau)
 	MaxSpawnWait = 10, -- how long to wait for fighters' characters to load
 
 	-- Where each group spawns if the map has no matching part.

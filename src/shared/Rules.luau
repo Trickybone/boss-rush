@@ -64,7 +64,7 @@ function Rules.sanitize(raw: any): Data
 	end
 	if typeof(raw.Owned) == "table" then
 		for name, owned in raw.Owned do
-			if owned == true and Weapons[name] then
+			if owned == true and Weapons[name] and not Weapons[name].DropOnly then
 				data.Owned[name] = true
 			end
 		end
@@ -98,6 +98,9 @@ end
 function Rules.checkPurchase(data: Data, name: unknown): (boolean, string?)
 	if typeof(name) ~= "string" or Weapons[name] == nil then
 		return false, "That weapon doesn't exist."
+	end
+	if Weapons[name].DropOnly then
+		return false, "That weapon can't be bought. Find it in a supply crate."
 	end
 	if data.Owned[name] then
 		return false, "You already own that."

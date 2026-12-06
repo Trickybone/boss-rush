@@ -88,8 +88,10 @@ end
 -- Weapon names sorted by their Order field.
 local function sortedWeaponNames(): { string }
 	local names = {}
-	for name in Weapons do
-		table.insert(names, name)
+	for name, weapon in Weapons do
+		if not weapon.DropOnly then -- mythics are crate-only, not in the shop
+			table.insert(names, name)
+		end
 	end
 	table.sort(names, function(a, b)
 		return (Weapons[a].Order or 99) < (Weapons[b].Order or 99)

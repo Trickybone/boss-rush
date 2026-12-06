@@ -7,6 +7,10 @@
 --              Damage to the boss.
 --   Projectile a flying ball that explodes (Radius) on impact.
 --
+-- DropOnly = true: never shown in the shop and can't be bought or saved; the
+-- weapon is only handed out by a supply crate (Shared/SupplyDrops.luau) and
+-- lasts until the round ends.
+--
 -- Cooldown = seconds between shots (hold the mouse to keep firing).
 -- Rarity must be one of the tiers in Rarities.luau, which also sets the
 -- shop price (add Price = 123 to a weapon to override it). Order =
@@ -90,6 +94,47 @@ local Weapons = {
 		Knockback = 30,
 		Cooldown = 1.8,
 		Color = Color3.fromRGB(255, 110, 40),
+	},
+
+	-- Mythic: supply-crate only (see DropOnly above).
+	["Void Cannon"] = {
+		Rarity = "Mythic",
+		DropOnly = true,
+		Order = 100,
+		Description = "A slow black-hole shell. Huge blast, huge knockback.",
+		Kind = "Projectile",
+		Damage = 120,
+		Radius = 18,
+		Speed = 70,
+		Range = 400,
+		Size = 3,
+		Knockback = 70,
+		Cooldown = 2.6,
+		Color = Color3.fromRGB(150, 60, 255),
+	},
+	Stormbreaker = {
+		Rarity = "Mythic",
+		DropOnly = true,
+		Order = 101,
+		Description = "A storm of lightning bolts. Melts anything that stands still.",
+		Kind = "Hitscan",
+		Damage = 9,
+		Cooldown = 0.06,
+		Range = 260,
+		Spread = 3,
+		TracerColor = Color3.fromRGB(120, 200, 255),
+	},
+	["Aegis Beam"] = {
+		Rarity = "Mythic",
+		DropOnly = true,
+		Order = 102,
+		Description = "Heals teammates a lot, and still bites the boss.",
+		Kind = "Heal",
+		Heal = 24,
+		Damage = 14,
+		Cooldown = 0.15,
+		Range = 160,
+		TracerColor = Color3.fromRGB(255, 220, 120),
 	},
 }
 
