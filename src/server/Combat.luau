@@ -134,7 +134,9 @@ function Combat.damage(attacker: Player, humanoid: Humanoid, amount: number): bo
 	local stats = statsFor(attacker)
 	stats.Damage += dealt
 	if victim then
-		PlayerData.addSkillUses(victim, "Regen", dealt) -- Health Regen grows from damage taken
+		-- Health Regen grows from damage taken (whole points, so the
+		-- Profile panel shows tidy numbers).
+		PlayerData.addSkillUses(victim, "Regen", math.floor(dealt))
 	end
 	-- Minion kills don't count as kills (that would pay the boss-kill bonus)
 	-- and stay out of the kill feed so it doesn't fill up with them.

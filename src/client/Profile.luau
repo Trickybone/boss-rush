@@ -292,7 +292,7 @@ function Profile.start()
 		end)
 		for _, id in skillIds do
 			local skill = Progression.Skills[id]
-			local uses = progress.Skills[id] or 0
+			local uses = math.floor(progress.Skills[id] or 0)
 			local skillLevel = ProgressionRules.skillLevel(id, uses)
 			local bonus = ProgressionRules.skillBonus(id, uses)
 			local bonusText = if id == "Regen" then `{percent(bonus)} health/s` else `+{percent(bonus)}`

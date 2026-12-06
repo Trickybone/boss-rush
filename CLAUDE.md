@@ -112,7 +112,8 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
   boss, no cooldowns, god mode, end round. New testing tools go in
   `src/server/DevMode.luau` and must stay server-checked.
 - `Config.StudioUnlockAll` / `Config.StudioTestPoints` help test the shop in
-  Studio. The dev panel's PROGRESSION section adds EXP, a boss win, or
+  Studio. DataStores only work in a published game with "Enable Studio
+  Access to API Services" turned on. The dev panel's PROGRESSION section adds EXP, a boss win, or
   pretends a day passed (daily reward streak); they refuse when the
   session saves for real (Studio API access on), so test values never
   reach a real save. Wins and boss mastery only count for fights of at
@@ -126,8 +127,7 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
   The daily login reward is checked on join and at round end; it only runs
   when the save loaded (or in Studio), so it can only be fully tested in
   the published game. A new skill or bonus stat needs code where it
-  applies; new levels, rewards, titles and numbers are data only. DataStores only work in a published game with "Enable Studio Access
-  to API Services" turned on.
+  applies; new levels, rewards, titles and numbers are data only.
 - When you finish a task, tell the owner exactly what to test and what they
   should see.
 

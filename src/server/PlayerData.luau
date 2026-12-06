@@ -318,8 +318,10 @@ end
 
 -- Progression ---------------------------------------------------------------
 
--- The player's progress (EXP, skills, bonuses...), or nil while loading.
--- Read it freely; change it only through the functions below.
+-- The player's progress (EXP, skills, bonuses...), or nil if they've
+-- left. While their save is still loading this is the default progress
+-- (anything earned then is replaced when the save arrives). Read it
+-- freely; change it only through the functions below.
 function PlayerData.getProgress(player: Player): ProgressionRules.Progress?
 	local session = sessions[player]
 	return session and session.data.Progress
@@ -364,7 +366,9 @@ function PlayerData.startRound()
 end
 
 -- Counts uses of a skill (Progression.Skills). Capped per round. When the
--- skill levels up, the player is told and the new level applies at once.
+-- skill levels up, the player is told. The new level applies at once,
+-- except Move Speed: walk speed is set when a round starts, so it applies
+-- from the next round.
 function PlayerData.addSkillUses(player: Player, skillId: string, amount: number)
 	local session = sessions[player]
 	if not session or Progression.Skills[skillId] == nil then
@@ -397,7 +401,8 @@ function PlayerData.addSkillUses(player: Player, skillId: string, amount: number
 	if newLevel > oldLevel then
 		player:SetAttribute(`Skill_{skillId}`, after)
 		local bonus = math.floor(ProgressionRules.skillBonus(skillId, after) * 1000 + 0.5) / 10
-		tell(player, `{skill.Name} is now level {newLevel}! (+{bonus}%)`)
+		local when = if skillId == "MoveSpeed" then " from next round" else ""
+		tell(player, `{skill.Name} is now level {newLevel}! (+{bonus}%{when})`)
 	end
 end
 

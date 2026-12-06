@@ -74,14 +74,15 @@ local function aliveFighters(): number
 	return alive
 end
 
--- Your level and an EXP bar, bottom-centre above the toolbar. The server
--- sets the attributes (see PlayerData.luau).
+-- Your level and an EXP bar, bottom-centre just above the toolbar and
+-- below the boss ability buttons and the arena vote (which end 90 points
+-- from the bottom). The server sets the attributes (see PlayerData.luau).
 local function buildLevelBar(gui: ScreenGui)
 	local bar = Instance.new("Frame")
 	bar.Name = "LevelBar"
 	bar.AnchorPoint = Vector2.new(0.5, 1)
-	bar.Position = UDim2.new(0.5, 0, 1, -82)
-	bar.Size = UDim2.new(0, 240, 0, 18)
+	bar.Position = UDim2.new(0.5, 0, 1, -72)
+	bar.Size = UDim2.new(0, 240, 0, 15)
 	bar.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
 	bar.BackgroundTransparency = 0.2
 	corner(bar, 6)
@@ -94,10 +95,15 @@ local function buildLevelBar(gui: ScreenGui)
 	corner(fill, 6)
 	fill.Parent = bar
 
-	local text = label({ Size = UDim2.new(1, 0, 1, 0), TextSize = 13, ZIndex = 2, TextStrokeTransparency = 0.5 })
+	local text = label({ Size = UDim2.new(1, 0, 1, 0), TextSize = 12, ZIndex = 2, TextStrokeTransparency = 0.5 })
 	text.Parent = bar
 
 	local function update()
+		if player:GetAttribute("Level") == nil then
+			fill.Size = UDim2.new(0, 0, 1, 0)
+			text.Text = "Loading..." -- the server hasn't sent your data yet
+			return
+		end
 		local level = player:GetAttribute("Level") or 1
 		local into = player:GetAttribute("LevelExp") or 0
 		local needed = player:GetAttribute("LevelExpNeeded") or 0
