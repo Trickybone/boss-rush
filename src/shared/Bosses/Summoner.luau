@@ -10,6 +10,13 @@ return {
 	HealthPerPlayer = 240,
 	WalkSpeed = 18,
 	Color = Color3.fromRGB(60, 200, 120),
+	-- Boss mastery: titles unlocked by winning rounds as this boss
+	-- (shown on the profile panel). Wins = wins needed.
+	Mastery = {
+		{ Wins = 1, Title = "Gravecaller" },
+		{ Wins = 5, Title = "Lord of the Horde" },
+		{ Wins = 15, Title = "Endless Legion" },
+	},
 
 	Attack = {
 		Name = "Soul Bolt",

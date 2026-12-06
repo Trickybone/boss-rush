@@ -12,6 +12,7 @@ local Rules = game.load("Shared/Rules")
 local Config = game.load("Shared/Config")
 local Weapons = game.load("Shared/Weapons")
 local Rarities = game.load("Shared/Rarities")
+local ProgressionRules = game.load("Shared/ProgressionRules")
 
 -- A weapon that costs points (any non-starter weapon), for shop tests.
 local function pricyWeapon(): (string, number)
@@ -46,6 +47,7 @@ test("new players own and equip the starter weapon with 0 points", function()
 		Owned = { [Config.StarterWeapon] = true },
 		Equipped = Config.StarterWeapon,
 		Wins = 0,
+		Progress = ProgressionRules.defaultProgress(),
 	})
 end)
 

@@ -8,6 +8,7 @@
 local Config = require(script.Parent.Config)
 local Weapons = require(script.Parent.Weapons)
 local Rarities = require(script.Parent.Rarities)
+local ProgressionRules = require(script.Parent.ProgressionRules)
 
 local Rules = {}
 
@@ -17,6 +18,9 @@ export type Data = {
 	Owned: { [string]: boolean },
 	Equipped: string,
 	Wins: number,
+	-- EXP, skills, weapon bonuses, boss mastery, daily streak
+	-- (see ProgressionRules.luau).
+	Progress: ProgressionRules.Progress,
 }
 
 -- What Combat counts for each player during a round.
@@ -36,6 +40,7 @@ function Rules.defaultData(): Data
 		Owned = { [Config.StarterWeapon] = true },
 		Equipped = Config.StarterWeapon,
 		Wins = 0,
+		Progress = ProgressionRules.defaultProgress(),
 	}
 end
 
@@ -61,6 +66,7 @@ function Rules.sanitize(raw: any): Data
 	if typeof(raw.Points) == "number" then
 		data.Points = math.max(0, math.floor(raw.Points))
 	end
+	data.Progress = ProgressionRules.sanitize(raw.Progress, data.Owned)
 	return data
 end
 
