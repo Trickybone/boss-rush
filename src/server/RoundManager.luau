@@ -25,6 +25,7 @@ local Skills = require(script.Parent.Skills)
 local CosmeticEffects = require(script.Parent.CosmeticEffects)
 local Lobby = require(script.Parent.Lobby)
 local DevMode = require(script.Parent.DevMode)
+local DevNpc = require(script.Parent.DevNpc)
 local ArenaVote = require(script.Parent.ArenaVote)
 local Arenas = require(script.Parent.Arenas)
 local MovementCheck = require(script.Parent.MovementCheck)
@@ -249,14 +250,20 @@ local function runRound()
 	DevMode.startNow = false
 	DevMode.endRequest = nil
 
-	local boss = pickBoss(participants)
+	-- Dev solo NPC round (DevMode.soloNpc): every player is a fighter and an
+	-- NPC (DevNpc.luau) is the boss. `boss` is then the NPC's stand-in actor,
+	-- made below, which Combat and BossAbilities treat like the boss player.
+	local npcKind = if DevMode.flags.Solo then DevMode.soloNpc else ""
+	local npcRound = npcKind ~= ""
+	local boss: any = if npcRound then nil else pickBoss(participants)
 	local chosen = bossDefs[math.random(1, #bossDefs)]
 	for _, entry in bossDefs do
 		if entry.id == DevMode.bossType then
 			chosen = entry -- dev mode picked the boss type
 		end
 	end
-	local def = chosen.def
+	local def = if npcKind == "Dummy" then DevNpc.dummyDef() else chosen.def
+	local bossId = if npcKind == "Dummy" then "" else chosen.id -- "" = no intro banner
 	local fighters = {}
 	for _, player in participants do
 		if player ~= boss then
@@ -269,13 +276,21 @@ local function runRound()
 	ReplicatedStorage:SetAttribute("BossLow", false)
 	Combat.resetStats()
 	PlayerData.startRound() -- new per-round skill use caps
+	if npcRound then
+		boss = DevNpc.spawn(def, #fighters, spawnPosition("Boss"))
+		if not boss then
+			announce("Couldn't make the NPC boss.")
+			return
+		end
+	end
 	Combat.bossPlayer = boss
 	Combat.bossDef = def
+	ReplicatedStorage:SetAttribute("BossIsNpc", npcRound) -- the client finds the NPC's model, not a player
 	ReplicatedStorage:SetAttribute("BossUserId", boss.UserId)
-	ReplicatedStorage:SetAttribute("BossName", def.DisplayName)
-	ReplicatedStorage:SetAttribute("BossId", chosen.id)
+	ReplicatedStorage:SetAttribute("BossName", if npcRound then boss.DisplayName else def.DisplayName)
+	ReplicatedStorage:SetAttribute("BossId", bossId)
 
-	if not setUpBoss(boss, def, #fighters) then
+	if not npcRound and not setUpBoss(boss, def, #fighters) then
 		announce("The boss left. Restarting...")
 		return
 	end
@@ -304,7 +319,11 @@ local function runRound()
 	end
 
 	-- Countdown: everyone frozen in place.
-	announce(`{boss.DisplayName} is {def.DisplayName}! Get ready...`)
+	if npcRound then
+		announce(`{boss.DisplayName} is coming! Get ready...`)
+	else
+		announce(`{boss.DisplayName} is {def.DisplayName}! Get ready...`)
+	end
 	setFrozen(participants, true)
 	for secondsLeft = Config.CountdownTime, 1, -1 do
 		setTimeLeft(secondsLeft)
@@ -330,6 +349,9 @@ local function runRound()
 	RoundStats.begin(participants) -- damage meter and the end-of-round stats
 	Hazards.begin(currentArena, participants) -- only if the arena has any
 	SupplyDrops.begin(participants)
+	if npcRound then
+		DevNpc.begin(boss)
+	end
 	local fightStartedAt = os.clock() -- short rounds pay fewer points
 	local bossLowAnnounced = false
 
@@ -346,7 +368,9 @@ local function runRound()
 			announce(`{def.DisplayName} is ENRAGED! Finish it!`)
 			-- Enrage: the boss gets faster (clients shake the screen and
 			-- change the music when BossLow turns on).
-			Buffs.set(boss, "Enrage", { Speed = Config.Rounds.EnrageSpeed })
+			if not npcRound then -- (the NPC's AI speeds itself up)
+				Buffs.set(boss, "Enrage", { Speed = Config.Rounds.EnrageSpeed })
+			end
 		end
 		LastHuman.update(fighters)
 		if DevMode.endRequest then
@@ -376,10 +400,12 @@ local function runRound()
 	else
 		announce(`Time's up! {def.DisplayName} wins!`)
 	end
-	lastBoss = boss
+	if not npcRound then
+		lastBoss = boss
+	end
 
 	-- Boss queue: fighters move up, the boss goes back to the end.
-	if Config.BossQueue then
+	if Config.BossQueue and not npcRound then
 		local stillHere = {}
 		for _, player in fighters do
 			if player.Parent then
@@ -396,7 +422,7 @@ local function runRound()
 
 	-- Wins, points and the stats screen, a moment after the result is announced.
 	task.wait(1.5)
-	RoundStats.finish(participants, boss, chosen.id, result, fightSeconds)
+	RoundStats.finish(participants, boss, bossId, result, fightSeconds, npcRound)
 	task.wait(math.max(0, endScreenTime() - 1.5))
 end
 
@@ -407,9 +433,11 @@ local function cleanUpRound()
 	ReplicatedStorage:SetAttribute("BossUserId", 0)
 	ReplicatedStorage:SetAttribute("BossName", "")
 	ReplicatedStorage:SetAttribute("BossId", "")
+	ReplicatedStorage:SetAttribute("BossIsNpc", false)
 	ReplicatedStorage:SetAttribute("BossLow", false)
 	DevMode.clearDummies()
 	BossAbilities.clearMinions() -- the Summoner's minions
+	DevNpc.clear() -- the dev solo NPC boss
 	Gadgets.clear() -- fighters' gadgets, decoys and shield walls
 	-- Round features: nothing they made or changed outlives the round.
 	-- Each in a pcall: a problem in one must never stop the round loop.

@@ -20,7 +20,7 @@ time, and ask for a screenshot when unsure where something is in Studio's UI
 
 | Folder | Goes to | Contents |
 |---|---|---|
-| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `Gadgets` (Utility slot gadgets), `PlayerData` (DataStore, weapon and cosmetics shop, progression: EXP, skills, weapon bonuses, mastery, daily reward), `Skills` (Move Speed and Health Regen skills), `CosmeticEffects` (shows equipped cosmetics), `Lobby`, `MovementCheck` (light anti-cheat: teleports, leaving the arena), `Sprint` (fighter sprint: stamina, server-checked), `DevMode` (dev tools, server-checked). Round features: `RoundStats` (damage meter, end-of-round stats, MVP, points), `Buffs` (damage/speed boosts), `LastHuman`, `Revive` (downed players), `Callouts`, `Hazards` (arena hazards), `SupplyDrops` |
+| `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `Gadgets` (Utility slot gadgets), `PlayerData` (DataStore, weapon and cosmetics shop, progression: EXP, skills, weapon bonuses, mastery, daily reward), `Skills` (Move Speed and Health Regen skills), `CosmeticEffects` (shows equipped cosmetics), `Lobby`, `MovementCheck` (light anti-cheat: teleports, leaving the arena), `Sprint` (fighter sprint: stamina, server-checked), `DevMode` (dev tools, server-checked), `DevNpc` (dev solo NPC boss / attacking dummy and their AI). Round features: `RoundStats` (damage meter, end-of-round stats, MVP, points), `Buffs` (damage/speed boosts), `LastHuman`, `Revive` (downed players), `Callouts`, `Hazards` (arena hazards), `SupplyDrops` |
 | `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `GadgetInput` (gadget button, G key, blind flash), `GadgetShop` (shop's Utility rows), `BossControls`, `Spectate`, `Movement`, `Sprint` (Shift/L3/phone button, eases speed, stamina bar), `Loadout` (shop), `Profile` (level, skills, mastery, titles; progress notes), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel`, `DamageMeter`, `RoundStatsScreen`, `CalloutWheel` (hold Q), `ReviveUI`, `Enrage` (screen shake) |
 | `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Gadgets`, `Rarities`, `Cosmetics`, `Sounds`, `Bosses/*`, `Progression` (levels, skills, bonus stats, daily rewards: data), `Rules` + `ProgressionRules` (pure maths), `Callouts`, `Hazards`, `SupplyDrops` (round-feature data) |
 | `src/character` | StarterCharacterScripts | disables health regen |
@@ -42,7 +42,7 @@ Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
    `ReplicatedStorage.Remotes`. Never create remotes at runtime.
 4. **Round state is shared through attributes** on ReplicatedStorage
    (`RoundState`, `TimeLeft`, `BossUserId`, `BossName`, `BossId`, `BossLow`,
-   `ArenaVoting`, `ArenaId`, `ArenaName`), the `ReplicatedStorage.ArenaVote`
+   `ArenaVoting`, `ArenaId`, `ArenaName`, and `BossIsNpc` in a dev solo NPC round: the boss is a model in `workspace.DevNpcBoss`, `BossUserId` is `Config.Dev.NpcBossUserId`), the `ReplicatedStorage.ArenaVote`
    folder (one IntValue of votes per arena) and on players (`Points`,
    `OwnedWeapons`, `EquippedWeapon`, `OwnedGadgets`, `EquippedGadget`,
    `OwnedCosmetics`, `EquippedCosmetics`,
@@ -114,6 +114,7 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
     EXP curve, skill levels, weapon bonus rolls, mastery titles, daily
     streak, saved-progress sanitising, plus the `Progression.luau` data.
   - `tests/sprint.spec.luau` tests the sprint rules (stamina, speed, easing, anti-cheat fit).
+  - `tests/devnpc.spec.luau` tests the dev solo NPC rules (opponent choice, when the AI attacks, moves and uses abilities) and `Config.Dev.AttackDummy`.
   - `tests/data.spec.luau` checks every weapon, rarity, boss and sound data
     file has the fields the scripts need (a new boss is checked automatically;
     ability Kinds are read from `BossAbilities.luau`).
@@ -135,7 +136,18 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
   the Output window for red errors in both the server and player windows.
 - **Dev panel** (DEV button or F2, automatic in Studio): solo mode lets one
   player test as the boss against training dummies; also start now, pick
-  boss, no cooldowns, god mode, end round. New testing tools go in
+  boss, no cooldowns, god mode, end round. **Solo opponent** (cycles None →
+  NPC boss → Attacking dummy; an NPC choice turns solo on) makes the dev a
+  normal FIGHTER against a server-driven NPC boss (`DevNpc.luau`): "NPC boss"
+  is the boss picked in "Next boss" (random by default) with its real health,
+  Scale, WalkSpeed, main attack and Q/E/R abilities, using them through
+  `Combat.npcAttack` and `BossAbilities.use`; "Attacking dummy" is a plain
+  melee chaser (`Config.Dev.AttackDummy`). The NPC is an "actor" table that
+  stands in for the boss Player in `Combat.bossPlayer` (check
+  `Combat.isRealPlayer` before sending anything to its client); the models
+  live in `workspace.DevNpcBoss` and are removed at round end. These rounds
+  pay no wins, mastery, points, EXP or daily reward (`RoundStats.finish`
+  `devNpc` flag), so they never change a save. New testing tools go in
   `src/server/DevMode.luau` and must stay server-checked.
 - `Config.StudioUnlockAll` / `Config.StudioTestPoints` help test the shop in
   Studio. DataStores only work in a published game with "Enable Studio
@@ -178,6 +190,7 @@ name in Workspace, add it here.
 | `BossMinions` (Folder) | Made and emptied by code: the Summoner's minions. Don't put anything in the map with this name. | `BossAbilities`, `RoundManager` |
 | `Hazards` attribute on an arena Model (in `ServerStorage.Arenas`) | Optional string: hazard names from `Shared/Hazards.luau`, separated by commas (e.g. `"LavaVent"`, `"Icicles, LavaVent"`). Turns those hazards on in that arena; no attribute = no hazards. | `Hazards` |
 | `HazardEffects`, `SupplyDrops` (Folders) | Made and emptied by code (hazard effects, supply crates). Don't put anything in the map with these names. | `Hazards`, `SupplyDrops` |
+| `DevNpcBoss` (Folder) | Made and emptied by code: the dev solo NPC boss / attacking dummy model. Don't put anything in the map with this name. | `DevNpc`, `HUD` |
 | `RevivePrompt` (ProximityPrompt) | Made by code on downed fighters. Don't use this name in the map. | `Revive`, `ReviveUI` |
 
 ## Working alongside other sessions

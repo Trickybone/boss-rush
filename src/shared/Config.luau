@@ -117,6 +117,25 @@ local Config = {
 		ShortEndScreen = 3,
 		DummyHealth = 200,
 		SoloDummies = 4, -- training dummies spawned for a solo round
+		-- Solo NPC opponents (src/server/DevNpc.luau): the dev fights as a
+		-- fighter. NpcBossUserId stands in for the boss's UserId (the
+		-- BossUserId attribute); no real player has it. NpcThink = seconds
+		-- between the AI's decisions.
+		NpcBossUserId = -424242,
+		NpcThink = 0.15,
+		NpcRangedStop = 40, -- ranged NPC bosses stop this far from you
+		-- The "Attacking dummy": a plain melee chaser for testing weapons,
+		-- healing, revive and downed behaviour.
+		AttackDummy = {
+			Name = "Attacking Dummy",
+			Health = 1500,
+			WalkSpeed = 16,
+			Scale = 1,
+			Damage = 12,
+			Cooldown = 1,
+			Reach = 3,
+			Radius = 5,
+		},
 	},
 
 	-- Utility slot gadgets (the gadgets themselves are in Gadgets.luau).

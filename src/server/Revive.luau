@@ -78,8 +78,10 @@ local function creditTakedown(victim: Player, humanoid: Humanoid)
 	local root = humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
 		-- The attacker's kill effect (looks only), same as a kill in Combat.
-		CosmeticEffects.killEffect(attacker, root.Position)
-		Remotes.HitConfirm:FireClient(attacker, root.Position + Vector3.new(0, 3, 0), math.ceil(humanoid.Health), true, false)
+		if Combat.isRealPlayer(attacker) then -- a dev NPC boss has no client
+			CosmeticEffects.killEffect(attacker, root.Position)
+			Remotes.HitConfirm:FireClient(attacker, root.Position + Vector3.new(0, 3, 0), math.ceil(humanoid.Health), true, false)
+		end
 	end
 end
 

@@ -48,7 +48,12 @@ local entries: { Entry } = {
 		return "Start match now"
 	end },
 	{ command = "ToggleSolo", label = function()
-		return `Solo mode (vs dummies): {onOff(attr("DevSolo"))}`
+		return `Solo mode (play alone): {onOff(attr("DevSolo"))}`
+	end },
+	{ command = "CycleSoloNpc", label = function()
+		local kind = attr("DevSoloNpc")
+		local text = if kind == "Boss" then "NPC boss (you fight)" elseif kind == "Dummy" then "Attacking dummy (you fight)" else "None (you're the boss)"
+		return `Solo opponent: {text}`
 	end },
 	{ command = "ToggleShortTimers", label = function()
 		return `Short timers: {onOff(attr("DevShortTimers"))}`
@@ -257,7 +262,7 @@ local function buildPanel(gui: ScreenGui)
 		end
 	end)
 
-	for _, name in { "DevSolo", "DevShortTimers", "DevNoCooldowns", "DevBossType", "DevBossUserId", "DevArena" } do
+	for _, name in { "DevSolo", "DevShortTimers", "DevNoCooldowns", "DevBossType", "DevBossUserId", "DevArena", "DevSoloNpc" } do
 		ReplicatedStorage:GetAttributeChangedSignal(name):Connect(refresh)
 	end
 	player:GetAttributeChangedSignal("DevGod"):Connect(refresh)
@@ -298,7 +303,8 @@ local function buildIndicator(gui: ScreenGui)
 			table.insert(active, "no cooldowns")
 		end
 		if attr("DevSolo") then
-			table.insert(active, "solo")
+			local npc = attr("DevSoloNpc")
+			table.insert(active, if npc == "Boss" then "solo vs NPC boss" elseif npc == "Dummy" then "solo vs attacking dummy" else "solo")
 		end
 		if attr("DevShortTimers") then
 			table.insert(active, "short timers")
@@ -309,7 +315,7 @@ local function buildIndicator(gui: ScreenGui)
 		label.Visible = #active > 0
 		label.Text = `DEV MODE: {table.concat(active, ", ")}`
 	end
-	for _, name in { "DevSolo", "DevShortTimers", "DevNoCooldowns" } do
+	for _, name in { "DevSolo", "DevShortTimers", "DevNoCooldowns", "DevSoloNpc" } do
 		ReplicatedStorage:GetAttributeChangedSignal(name):Connect(update)
 	end
 	player:GetAttributeChangedSignal("DevGod"):Connect(update)

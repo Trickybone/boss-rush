@@ -42,6 +42,12 @@ local function bossHumanoid(): Humanoid?
 	if not bossId or bossId == 0 then
 		return nil
 	end
+	-- A dev solo NPC boss is a model in workspace.DevNpcBoss, not a player.
+	if ReplicatedStorage:GetAttribute("BossIsNpc") then
+		local folder = workspace:FindFirstChild("DevNpcBoss")
+		local model = folder and folder:FindFirstChildOfClass("Model")
+		return model and model:FindFirstChildOfClass("Humanoid")
+	end
 	local boss = Players:GetPlayerByUserId(bossId)
 	local character = boss and boss.Character
 	return character and character:FindFirstChildOfClass("Humanoid")
