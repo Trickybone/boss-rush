@@ -7,6 +7,7 @@ require(script.DevMode).start()
 require(script.Combat).start()
 require(script.BossAbilities).start()
 require(script.Gadgets).start()
+require(script.DevLoadout).start() -- dev panel weapon/gadget swapping; needs Combat, Gadgets and DevMode
 require(script.MovementCheck).start()
 require(script.Skills).start()
 require(script.Buffs).start()

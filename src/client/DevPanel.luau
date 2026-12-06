@@ -13,6 +13,11 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Responsive = require(script.Parent.Responsive)
 local Theme = require(script.Parent.UI.Theme)
 local Components = require(script.Parent.UI.Components)
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Weapons = require(Shared.Weapons)
+local Gadgets = require(Shared.Gadgets)
+local Rarities = require(Shared.Rarities)
+local LoadoutRules = require(Shared.LoadoutRules)
 
 local player = Players.LocalPlayer
 
@@ -120,6 +125,185 @@ local entries: { Entry } = {
 	end },
 }
 
+-- LOADOUT: every weapon and gadget as a big button under collapsible
+-- coloured headers, with a search box. Pressing one asks the server
+-- (GiveWeapon / GiveGadget, see src/server/DevLoadout.luau) to give it to
+-- you right now. The server checks the name and who you are; nothing is
+-- saved. Returns a function that re-marks which items are equipped.
+local function buildLoadout(list: ScrollingFrame, firstOrder: number, send: (string, any?) -> ()): () -> ()
+	local order = firstOrder
+	local function nextOrder(): number
+		order += 1
+		return order
+	end
+
+	local title = Instance.new("TextLabel")
+	title.LayoutOrder = nextOrder()
+	title.Size = UDim2.new(1, -8, 0, 22)
+	title.BackgroundTransparency = 1
+	title.Font = Enum.Font.GothamBlack
+	title.TextSize = 13
+	title.TextColor3 = Color3.fromRGB(255, 120, 120)
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Text = "LOADOUT (not saved)"
+	title.Parent = list
+
+	local search = Instance.new("TextBox")
+	search.LayoutOrder = nextOrder()
+	search.Size = UDim2.new(1, -8, 0, Responsive.tapSize(32))
+	search.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+	search.Font = Enum.Font.Gotham
+	search.TextSize = 14
+	search.TextColor3 = Color3.new(1, 1, 1)
+	search.PlaceholderText = "Search weapons and gadgets..."
+	search.PlaceholderColor3 = Color3.fromRGB(150, 150, 160)
+	search.Text = ""
+	search.ClearTextOnFocus = false
+	corner(search, 6)
+	search.Parent = list
+
+	-- Cooldown / fuel helpers, then the groups.
+	local resetButton = Instance.new("TextButton")
+	local fuelButton = Instance.new("TextButton")
+	for index, info in { { resetButton, "Reset gadget cooldown", "ResetGadgetCooldown" }, { fuelButton, "Refill gadget fuel", "RefillGadgetFuel" } } do
+		local button: TextButton = info[1]
+		button.LayoutOrder = nextOrder()
+		button.Size = UDim2.new(1, -8, 0, Responsive.tapSize(32))
+		button.BackgroundColor3 = if index == 1 then Color3.fromRGB(40, 130, 130) else Color3.fromRGB(60, 80, 140)
+		button.Font = Enum.Font.GothamBold
+		button.TextSize = 14
+		button.TextColor3 = Color3.new(1, 1, 1)
+		button.Text = info[2]
+		corner(button, 6)
+		button.Parent = list
+		button.Activated:Connect(function()
+			send(info[3])
+		end)
+	end
+
+	type Row = { button: TextButton, item: LoadoutRules.Item, kind: string }
+	type GroupUi = { header: TextButton, body: Frame, group: LoadoutRules.Group, rows: { Row }, open: boolean }
+	local rows: { Row } = {}
+	local groupUis: { GroupUi } = {}
+
+	local function equippedWeapon(): string?
+		for _, holder in { player.Character, player:FindFirstChildOfClass("Backpack") } do
+			if holder then
+				for _, child in holder:GetChildren() do
+					if child:IsA("Tool") and Weapons[child.Name] then
+						return child.Name
+					end
+				end
+			end
+		end
+		return nil
+	end
+
+	local function relabel(groupUi: GroupUi)
+		local mark = if groupUi.open then "v " else "> "
+		groupUi.header.Text = `{mark}{groupUi.group.title} ({#groupUi.group.items})`
+	end
+
+	local function applyFilter()
+		local query = search.Text
+		for _, groupUi in groupUis do
+			local shown = 0
+			for _, row in groupUi.rows do
+				local match = LoadoutRules.matches(query, row.item.label, row.item.id)
+				row.button.Visible = match
+				if match then
+					shown += 1
+				end
+			end
+			groupUi.header.Visible = shown > 0
+			-- Searching opens every group that has a match.
+			groupUi.body.Visible = shown > 0 and (groupUi.open or (string.gsub(query, "%s+", "")) ~= "")
+		end
+	end
+
+	local function markEquipped()
+		local weapon = equippedWeapon()
+		local gadget = player:GetAttribute("ActiveGadget")
+		for _, row in rows do
+			local on = if row.kind == "Weapon" then row.item.id == weapon else row.item.id == gadget
+			local base = Rarities[row.item.rarity].Color
+			row.button.Text = if on then `{row.item.label}   [EQUIPPED]` else row.item.label
+			row.button.BackgroundColor3 = if on then base:Lerp(Color3.new(0, 0, 0), 0.25) else Color3.fromRGB(45, 45, 56)
+			local stroke = row.button:FindFirstChildOfClass("UIStroke")
+			if stroke then
+				stroke.Enabled = on
+			end
+		end
+	end
+
+	for _, group in LoadoutRules.buildGroups(Weapons, Gadgets, Rarities.Order) do
+		local color = Rarities[group.rarity].Color
+		local header = Instance.new("TextButton")
+		header.LayoutOrder = nextOrder()
+		header.Size = UDim2.new(1, -8, 0, Responsive.tapSize(30))
+		header.BackgroundColor3 = color:Lerp(Color3.new(0, 0, 0), 0.55)
+		header.Font = Enum.Font.GothamBlack
+		header.TextSize = 13
+		header.TextColor3 = Color3.new(1, 1, 1)
+		header.TextXAlignment = Enum.TextXAlignment.Left
+		corner(header, 6)
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 10)
+		pad.Parent = header
+		header.Parent = list
+
+		local body = Instance.new("Frame")
+		body.LayoutOrder = nextOrder()
+		body.Size = UDim2.new(1, -8, 0, 0)
+		body.AutomaticSize = Enum.AutomaticSize.Y
+		body.BackgroundTransparency = 1
+		body.Visible = false
+		local bodyLayout = Instance.new("UIListLayout")
+		bodyLayout.Padding = UDim.new(0, 4)
+		bodyLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		bodyLayout.Parent = body
+		body.Parent = list
+
+		local groupUi: GroupUi = { header = header, body = body, group = group, rows = {}, open = false }
+		for index, item in group.items do
+			local button = Instance.new("TextButton")
+			button.LayoutOrder = index
+			button.Size = UDim2.new(1, 0, 0, Responsive.tapSize(38))
+			button.BackgroundColor3 = Color3.fromRGB(45, 45, 56)
+			button.Font = Enum.Font.GothamBold
+			button.TextSize = 14
+			button.TextColor3 = Color3.new(1, 1, 1)
+			button.Text = item.label
+			corner(button, 6)
+			local stroke = Instance.new("UIStroke")
+			stroke.Color = color
+			stroke.Thickness = 2
+			stroke.Enabled = false
+			stroke.Parent = button
+			button.Parent = body
+			local row: Row = { button = button, item = item, kind = group.kind }
+			table.insert(groupUi.rows, row)
+			table.insert(rows, row)
+			button.Activated:Connect(function()
+				send(if group.kind == "Weapon" then "GiveWeapon" else "GiveGadget", item.id)
+			end)
+		end
+		header.Activated:Connect(function()
+			groupUi.open = not groupUi.open
+			relabel(groupUi)
+			applyFilter()
+		end)
+		relabel(groupUi)
+		table.insert(groupUis, groupUi)
+	end
+
+	search:GetPropertyChangedSignal("Text"):Connect(applyFilter)
+	player:GetAttributeChangedSignal("ActiveGadget"):Connect(markEquipped)
+	applyFilter()
+	markEquipped()
+	return markEquipped
+end
+
 local function buildPanel(gui: ScreenGui)
 	local openButton = Instance.new("TextButton")
 	openButton.BackgroundColor3 = Color3.fromRGB(150, 30, 30)
@@ -215,6 +399,23 @@ local function buildPanel(gui: ScreenGui)
 	end)
 
 	local busy = false
+	local markLoadout: (() -> ())? = nil
+	-- One command at a time; the server's reply goes in the status line.
+	local function send(command: string, arg: any?)
+		if busy then
+			return
+		end
+		busy = true
+		local ok, reply = pcall(function()
+			return Remotes.DevCommand:InvokeServer(command, arg)
+		end)
+		busy = false
+		status.Text = if ok then tostring(reply) else "Couldn't reach the server."
+		refresh()
+		if markLoadout then
+			markLoadout()
+		end
+	end
 	for index, entry in entries do
 		if entry.command == "" then
 			local header = Instance.new("TextLabel")
@@ -240,23 +441,19 @@ local function buildPanel(gui: ScreenGui)
 			entry.button = button
 
 			button.Activated:Connect(function()
-				if busy then
-					return
-				end
-				busy = true
-				local ok, reply = pcall(function()
-					return Remotes.DevCommand:InvokeServer(entry.command, entry.arg)
-				end)
-				busy = false
-				status.Text = if ok then tostring(reply) else "Couldn't reach the server."
-				refresh()
+				send(entry.command, entry.arg)
 			end)
 		end
 	end
 
+	markLoadout = buildLoadout(list, #entries + 1, send)
+
 	local function toggle()
 		panel.Visible = not panel.Visible
 		refresh()
+		if markLoadout then
+			markLoadout()
+		end
 	end
 	openButton.Activated:Connect(toggle)
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)

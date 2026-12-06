@@ -523,15 +523,14 @@ local function forget(player: Player)
 	lastRequest[player] = nil
 end
 
--- Called by the round manager once a fighter has spawned for a round:
--- gives them their equipped gadget with full fuel and a fresh Fake Death.
-function Gadgets.setUp(player: Player)
+-- Puts gadget `id` in the fighter's slot with full fuel and a fresh Fake
+-- Death. Shared by setUp (their saved choice) and devGive (dev panel).
+local function install(player: Player, id: string): boolean
 	forget(player)
 	clearAttributes(player)
-	local id = PlayerData.getGadget(player)
 	local character = player.Character
-	if not (id and character) then
-		return
+	if not character then
+		return false
 	end
 	local def = GadgetDefs[id]
 	local now = os.clock()
@@ -554,6 +553,46 @@ function Gadgets.setUp(player: Player)
 	if def.Kind == "FakeDeath" then
 		player:SetAttribute("FakeDeathReady", true)
 	end
+	return true
+end
+
+-- Called by the round manager once a fighter has spawned for a round:
+-- gives them their equipped gadget with full fuel and a fresh Fake Death.
+function Gadgets.setUp(player: Player)
+	forget(player)
+	clearAttributes(player)
+	local id = PlayerData.getGadget(player)
+	if id then
+		install(player, id)
+	end
+end
+
+-- Dev panel only (DevLoadout.luau checks who may call these, and that `id`
+-- is a real gadget). The gadget lasts for this character only: it never
+-- touches ownership or the save, so the next round uses the saved choice.
+function Gadgets.devGive(player: Player, id: string): boolean
+	return install(player, id)
+end
+
+function Gadgets.devResetCooldown(player: Player): boolean
+	local state = states[player]
+	if not state then
+		return false
+	end
+	state.readyAt = 0
+	player:SetAttribute("GadgetReadyAt", 0)
+	return true
+end
+
+function Gadgets.devRefillFuel(player: Player): boolean
+	local state = states[player]
+	if not state or not state.def.MaxFuel then
+		return false
+	end
+	state.fuel = state.def.MaxFuel
+	state.fuelAt = os.clock()
+	player:SetAttribute("GadgetFuel", 1)
+	return true
 end
 
 -- Called by the round manager when a round ends: removes every gadget,
