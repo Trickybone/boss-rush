@@ -1,16 +1,17 @@
 -- Arenas and the arena vote.
 --
--- The map can hold several arenas: Models in a Folder Workspace.Arenas,
--- each with a DisplayName attribute (and optionally Image) and a child
--- Folder "Spawns" with parts "Boss" and "Players". They sit far apart in
--- the world, so nothing is cloned or moved: a round just spawns everyone
--- at the chosen arena's Spawns.
+-- The map can hold several arenas: Models in a Folder ServerStorage.Arenas
+-- (or, the old layout, Workspace.Arenas), each with a DisplayName
+-- attribute (and optionally Image) and a child Folder "Spawns" with parts
+-- "Boss" and "Players". The vote reads them where they're stored; only the
+-- winner is put into the world (cloned in by Arenas.load) when the round
+-- starts. See Arenas.luau.
 --
 -- During Intermission players vote with the VoteArena remote (the UI is
 -- src/client/ArenaVote.luau). When the round starts the arena with the
 -- most votes wins (ties and no votes: random among the leaders).
 --
--- With no Workspace.Arenas (or no valid arena in it), there's no vote and
+-- With no arenas (no valid arena in either folder), there's no vote and
 -- the round manager falls back to Workspace.Spawns, as before arenas
 -- existed. With one arena, it's always used and there's no vote.
 --
@@ -126,8 +127,9 @@ function ArenaVote.cancel()
 	ReplicatedStorage:SetAttribute("ArenaVoting", false)
 end
 
--- Called when the round starts: closes the vote and returns the arena to
--- fight in, or nil if the map has no arenas (use Workspace.Spawns).
+-- Called when the round starts: closes the vote, puts the winning arena
+-- into the world and returns it (the clone, for a stored arena), or nil if
+-- the map has no arenas (use Workspace.Spawns).
 function ArenaVote.close(announce: (string) -> ()): Model?
 	local wasVoting = votingOpen
 	ArenaVote.cancel()
@@ -139,9 +141,10 @@ function ArenaVote.close(announce: (string) -> ()): Model?
 	local forced = forcedArena()
 	local arena = forced or arenaById(Rules.pickArena(votes, arenaIds, math.random) or "") or arenas[1]
 
-	-- The arena may have been deleted since Intermission started (Studio
-	-- edits while testing). Fall back to Workspace.Spawns if so.
-	if not arena.model:IsDescendantOf(workspace) then
+	-- Load returns nil if the arena was deleted since Intermission started
+	-- (Studio edits while testing). Fall back to Workspace.Spawns if so.
+	local live = Arenas.load(arena)
+	if not live then
 		setNext(nil)
 		return nil
 	end
@@ -149,7 +152,7 @@ function ArenaVote.close(announce: (string) -> ()): Model?
 		announce(if forced then `Dev mode picked the arena: {arena.name}!` else `{arena.name} wins the vote!`)
 	end
 	setNext(arena)
-	return arena.model
+	return live
 end
 
 -- The remote: the client says which arena it wants. Everything is checked

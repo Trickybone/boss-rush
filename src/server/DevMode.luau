@@ -32,7 +32,7 @@ DevMode.flags = {
 }
 DevMode.bossType = "" -- boss module name, "" = random
 DevMode.bossUserId = 0 -- who plays the boss, 0 = random
-DevMode.arenaId = "" -- arena Model name in Workspace.Arenas, "" = players vote
+DevMode.arenaId = "" -- arena Model name (ServerStorage.Arenas or Workspace.Arenas), "" = players vote
 DevMode.startNow = false -- skip the rest of the intermission
 DevMode.endRequest = nil :: string? -- "PlayersWin" / "BossWins"
 DevMode.keepDummies = false -- respawn dead solo dummies
@@ -205,7 +205,7 @@ function commands.CycleArena()
 	DevMode.arenaId = ids[index % #ids + 1]
 	publish()
 	if #ids == 1 then
-		return "No valid arenas in Workspace.Arenas: rounds use Workspace.Spawns."
+		return "No valid arenas in ServerStorage.Arenas or Workspace.Arenas: rounds use Workspace.Spawns."
 	end
 	return `Next arena: {if DevMode.arenaId == "" then "Vote" else DevMode.arenaId}`
 end

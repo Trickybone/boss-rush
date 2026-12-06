@@ -23,6 +23,7 @@ local PlayerData = require(script.Parent.PlayerData)
 local Lobby = require(script.Parent.Lobby)
 local DevMode = require(script.Parent.DevMode)
 local ArenaVote = require(script.Parent.ArenaVote)
+local Arenas = require(script.Parent.Arenas)
 local MovementCheck = require(script.Parent.MovementCheck)
 local Rules = require(Shared.Rules)
 local Weapons = require(Shared.Weapons)
@@ -69,9 +70,9 @@ local function announce(text: string)
 	Remotes.Announce:FireAllClients(text)
 end
 
--- The arena this round is fought in (from the vote), or nil when the map
--- has no Workspace.Arenas: then the Boss/Players parts in Workspace.Spawns
--- are used, as before arenas existed.
+-- The arena this round is fought in (from the vote): the live copy in
+-- Workspace (see Arenas.luau), or nil when the map has no arenas: then the
+-- Boss/Players parts in Workspace.Spawns are used, as before arenas existed.
 local currentArena: Model? = nil
 
 local function spawnPosition(kind: string): Vector3
@@ -453,6 +454,14 @@ local function loop()
 				warn("Round crashed:", err)
 			end
 			cleanUpRound()
+			currentArena = nil
+			MovementCheck.setArena(nil)
+			-- Remove the round's arena once everyone has had time to respawn
+			-- in the lobby, so nobody falls through the floor first. Only
+			-- this round's copy: Arenas.load also clears any leftover.
+			if arena then
+				task.delay(Config.LobbyRespawnTime, Arenas.unload, arena)
+			end
 		else
 			ArenaVote.cancel()
 		end
