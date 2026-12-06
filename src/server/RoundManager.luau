@@ -23,6 +23,7 @@ local BossAbilities = require(script.Parent.BossAbilities)
 local PlayerData = require(script.Parent.PlayerData)
 local Skills = require(script.Parent.Skills)
 local CosmeticEffects = require(script.Parent.CosmeticEffects)
+local BossCostume = require(script.Parent.BossCostume)
 local Lobby = require(script.Parent.Lobby)
 local DevMode = require(script.Parent.DevMode)
 local DevNpc = require(script.Parent.DevNpc)
@@ -129,6 +130,11 @@ local function setUpBoss(player: Player, def, fighterCount: number): boolean
 	local character = spawnAt(player, "Boss", 0)
 	if not character then
 		return false
+	end
+	-- The costume (if the map has one) goes on at normal size, so it scales with the body.
+	BossCostume.dress(character, ReplicatedStorage:GetAttribute("BossId"), player)
+	if not character.Parent then
+		return false -- the boss left while the costume loaded
 	end
 	character:ScaleTo(def.Scale)
 	character:PivotTo(CFrame.new(spawnPosition("Boss") + Vector3.new(0, 5 * def.Scale, 0)))
@@ -277,7 +283,7 @@ local function runRound()
 	Combat.resetStats()
 	PlayerData.startRound() -- new per-round skill use caps
 	if npcRound then
-		boss = DevNpc.spawn(def, #fighters, spawnPosition("Boss"))
+		boss = DevNpc.spawn(def, #fighters, spawnPosition("Boss"), bossId)
 		if not boss then
 			announce("Couldn't make the NPC boss.")
 			return

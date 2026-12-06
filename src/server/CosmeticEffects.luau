@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 
 local PlayerData = require(script.Parent.PlayerData)
 local Effects = require(script.Parent.Effects)
+local BossCostume = require(script.Parent.BossCostume)
 local Weapons = require(game:GetService("ReplicatedStorage").Shared.Weapons)
 
 local CosmeticEffects = {}
@@ -165,7 +166,10 @@ function CosmeticEffects.applyBossSkin(player: Player, character: Model, bossId:
 	end
 	for _, child in character:GetChildren() do
 		if child:IsA("BasePart") and child.Name ~= "HumanoidRootPart" then
-			child.Color = item.BodyColor
+			-- Costume parts keep their own look unless the model marks them Skinnable.
+			if not child:GetAttribute(BossCostume.ATTRIBUTE) or child:GetAttribute("Skinnable") == true then
+				child.Color = item.BodyColor
+			end
 		end
 	end
 end
