@@ -88,8 +88,8 @@ end
 ----------------------------------------------------------------------------
 
 -- style: "heading" | "label" | "body" | "small". `colorToken` defaults to
--- Text. Grows downward to fit its text; set `.Size` for a fixed box.
-function Components.label(parent: Instance, text: string, style: string?, colorToken: string?): TextLabel
+-- Text (or pass a Color3 for a fixed data colour). Grows downward to fit its text; set `.Size` for a fixed box.
+function Components.label(parent: Instance, text: string, style: string?, colorToken: (string | Color3)?): TextLabel
 	local spec = TEXT_STYLES[style or "body"] or TEXT_STYLES.body
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
@@ -100,7 +100,11 @@ function Components.label(parent: Instance, text: string, style: string?, colorT
 	l.TextWrapped = true
 	l.TextXAlignment = Enum.TextXAlignment.Left
 	l.Text = text
-	reg(l, "TextColor3", colorToken or "Text")
+	if typeof(colorToken) == "Color3" then
+		l.TextColor3 = colorToken -- a fixed data colour (e.g. a rarity), same in every look
+	else
+		reg(l, "TextColor3", colorToken or "Text")
+	end
 	l.Parent = parent
 	return l
 end
@@ -511,6 +515,58 @@ function Components.toast(text: string, kind: string?, seconds: number?)
 		task.wait(Theme.Motion.Fade)
 		toast:Destroy()
 	end)
+end
+
+----------------------------------------------------------------------------
+-- Shop-style helpers
+----------------------------------------------------------------------------
+
+-- A one-line label at a fixed place (rows in lists use these). Truncates
+-- with "..." instead of wrapping so a row never grows.
+function Components.textAt(
+	parent: Instance,
+	text: string,
+	style: string?,
+	colorToken: (string | Color3)?,
+	position: UDim2,
+	size: UDim2
+): TextLabel
+	local l = Components.label(parent, text, style, colorToken)
+	l.AutomaticSize = Enum.AutomaticSize.None
+	l.TextWrapped = false
+	l.TextTruncate = Enum.TextTruncate.AtEnd
+	l.Position = position
+	l.Size = size
+	return l
+end
+
+-- What a shop button looks like in each state: background token, text token.
+local STATE_LOOKS = {
+	equipped = { "Good", "OnGold" },
+	equip = { "Info", "OnGold" },
+	buy = { "Gold", "OnGold" },
+	locked = { "Base", "Muted" }, -- darker than the Raised row it sits on
+}
+
+-- Colours a button for a shop state: "equipped" | "equip" | "buy" | "locked".
+-- Sets "BgToken" so the hover colour follows the new colour.
+function Components.setButtonState(button: TextButton, state: string)
+	local look = STATE_LOOKS[state] or STATE_LOOKS.locked
+	button:SetAttribute("BgToken", look[1])
+	reg(button, "BackgroundColor3", look[1])
+	reg(button, "TextColor3", look[2])
+end
+
+-- A rounded row card (Raised colour) for lists; `height` in pixels.
+function Components.card(parent: Instance, height: number, order: number?): Frame
+	local f = Instance.new("Frame")
+	f.Size = UDim2.new(1, 0, 0, height)
+	f.BorderSizePixel = 0
+	f.LayoutOrder = order or 0
+	reg(f, "BackgroundColor3", "Raised")
+	Components.corner(f, Theme.Radius.Button)
+	f.Parent = parent
+	return f
 end
 
 return Components

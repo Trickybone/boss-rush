@@ -13,6 +13,8 @@ local Rarities = require(Shared:WaitForChild("Rarities"))
 local Rules = require(Shared:WaitForChild("Rules"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Responsive = require(script.Parent.Responsive)
+local Theme = require(script.Parent.UI.Theme)
+local Components = require(script.Parent.UI.Components)
 
 local player = Players.LocalPlayer
 
@@ -27,25 +29,6 @@ local function ownedSet(): { [string]: boolean }
 		set[id] = true
 	end
 	return set
-end
-
-local function label(props: { [string]: any }): TextLabel
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 1
-	l.Font = Enum.Font.Gotham
-	l.TextColor3 = Color3.new(1, 1, 1)
-	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.TextSize = 14
-	for key, value in props do
-		(l :: any)[key] = value
-	end
-	return l
-end
-
-local function corner(parent: Instance, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = parent
 end
 
 -- One short line of numbers for the row.
@@ -67,14 +50,9 @@ end
 -- shows the server's answer in the shop. Returns a function that updates
 -- the buttons (call it whenever the shop refreshes).
 function GadgetShop.build(list: ScrollingFrame, showMessage: (string, boolean) -> ()): () -> ()
-	local heading = label({
-		LayoutOrder = FIRST_ORDER,
-		Size = UDim2.new(1, -10, 0, 34),
-		Font = Enum.Font.GothamBold,
-		TextSize = 18,
-		TextYAlignment = Enum.TextYAlignment.Bottom,
-	})
-	heading.Parent = list
+	local heading = Components.textAt(list, "", "label", "Gold", UDim2.new(), UDim2.new(1, 0, 0, 30))
+	heading.LayoutOrder = FIRST_ORDER
+	heading.TextYAlignment = Enum.TextYAlignment.Bottom
 	Responsive.onInputChanged(function(touch)
 		heading.Text = if touch
 			then "Utility  ·  one gadget, use its button"
@@ -101,18 +79,17 @@ function GadgetShop.build(list: ScrollingFrame, showMessage: (string, boolean) -
 			local button = row.button
 			if row.id == equipped then
 				button.Text = "Equipped"
-				button.BackgroundColor3 = Color3.fromRGB(40, 140, 70)
+				Components.setButtonState(button, "equipped")
 			elseif owned[row.id] then
 				button.Text = "Equip"
-				button.BackgroundColor3 = Color3.fromRGB(60, 90, 160)
+				Components.setButtonState(button, "equip")
 			elseif points >= row.price then
 				button.Text = `Buy · {row.price}`
-				button.BackgroundColor3 = Color3.fromRGB(190, 140, 20)
+				Components.setButtonState(button, "buy")
 			else
 				button.Text = `{row.price} pts`
-				button.BackgroundColor3 = Color3.fromRGB(55, 55, 62)
+				Components.setButtonState(button, "locked")
 			end
-			button.AutoButtonColor = owned[row.id] or points >= row.price
 		end
 	end
 
@@ -144,55 +121,33 @@ function GadgetShop.build(list: ScrollingFrame, showMessage: (string, boolean) -
 		local def = GadgetDefs[id]
 		local rarity = Rarities[def.Rarity] or Rarities.Common
 
-		local rowFrame = Instance.new("Frame")
-		rowFrame.LayoutOrder = FIRST_ORDER + index
-		rowFrame.Size = UDim2.new(1, -10, 0, 64)
-		rowFrame.BackgroundColor3 = Color3.fromRGB(38, 38, 48)
-		corner(rowFrame, 8)
-		rowFrame.Parent = list
+		local rowFrame = Components.card(list, 72, FIRST_ORDER + index)
 
 		local stripe = Instance.new("Frame")
 		stripe.Size = UDim2.new(0, 6, 1, 0)
-		stripe.BackgroundColor3 = rarity.Color
+		stripe.BackgroundColor3 = rarity.Color -- data colour, same in every look
 		stripe.BorderSizePixel = 0
-		corner(stripe, 3)
+		Components.corner(stripe, 3)
 		stripe.Parent = rowFrame
 
-		label({
-			Position = UDim2.new(0, 18, 0, 6),
-			Size = UDim2.new(1, -150, 0, 20),
-			Font = Enum.Font.GothamBold,
-			TextSize = 16,
-			TextColor3 = rarity.Color,
-			Text = `{def.DisplayName}  ·  Utility`,
-		}).Parent = rowFrame
+		Components.textAt(
+			rowFrame,
+			`{def.DisplayName}  ·  Utility`,
+			"label",
+			rarity.Color,
+			UDim2.new(0, 18, 0, 6),
+			UDim2.new(1, -150, 0, 22)
+		)
+		Components.textAt(rowFrame, def.Description or "", "body", "Muted", UDim2.new(0, 18, 0, 29), UDim2.new(1, -150, 0, 18))
+		Components.textAt(rowFrame, statLine(def), "small", "Muted", UDim2.new(0, 18, 0, 49), UDim2.new(1, -150, 0, 16))
 
-		label({
-			Position = UDim2.new(0, 18, 0, 26),
-			Size = UDim2.new(1, -150, 0, 16),
-			TextSize = 13,
-			TextColor3 = Color3.fromRGB(200, 200, 210),
-			Text = def.Description or "",
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}).Parent = rowFrame
-
-		label({
-			Position = UDim2.new(0, 18, 0, 42),
-			Size = UDim2.new(1, -150, 0, 16),
-			TextSize = 12,
-			TextColor3 = Color3.fromRGB(150, 150, 160),
-			Text = statLine(def),
-		}).Parent = rowFrame
-
-		local button = Instance.new("TextButton")
+		local button = Components.button(rowFrame, "", {
+			size = UDim2.new(0, 118, 0, Responsive.tapSize(36)),
+			style = "body",
+		})
+		button.Font = Theme.Font.Label
 		button.AnchorPoint = Vector2.new(1, 0.5)
 		button.Position = UDim2.new(1, -10, 0.5, 0)
-		button.Size = UDim2.new(0, 118, 0, Responsive.tapSize(36))
-		button.Font = Enum.Font.GothamBold
-		button.TextSize = 14
-		button.TextColor3 = Color3.new(1, 1, 1)
-		corner(button, 8)
-		button.Parent = rowFrame
 
 		local row: Row = { id = id, price = Rules.priceOf(def), button = button }
 		button.Activated:Connect(function()

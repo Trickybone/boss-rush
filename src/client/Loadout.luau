@@ -19,33 +19,14 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Responsive = require(script.Parent.Responsive)
 local GadgetShop = require(script.Parent.GadgetShop)
 local MenuActions = require(script.Parent.MenuActions)
+local Theme = require(script.Parent.UI.Theme)
+local Components = require(script.Parent.UI.Components)
 
 local player = Players.LocalPlayer
 
 local Loadout = {}
 
 type Row = { name: string, price: number, button: TextButton, bonusLabel: TextLabel }
-
-local GOLD = Color3.fromRGB(255, 200, 60)
-
-local function corner(parent: Instance, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = parent
-end
-
-local function text(props: { [string]: any }): TextLabel
-	local label = Instance.new("TextLabel")
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.Gotham
-	label.TextColor3 = Color3.new(1, 1, 1)
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.TextSize = 14
-	for key, value in props do
-		(label :: any)[key] = value
-	end
-	return label
-end
 
 local function statLine(weapon): string
 	local rate = string.format("%.1f/s", 1 / weapon.Cooldown)
@@ -101,13 +82,10 @@ local function sortedWeaponNames(): { string }
 end
 
 function Loadout.start()
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "Loadout"
-	gui.ResetOnSpawn = false
-	gui.Parent = player:WaitForChild("PlayerGui")
+	local gui = Components.screenGui("Loadout", "Menu")
 
 	-- Opens the menu.
-	local openButton = Instance.new("TextButton")
+	local openButton = Components.button(gui, "", { kind = "secondary", size = UDim2.new(0, 130, 0, 40) })
 	Responsive.onInputChanged(function(touch)
 		if touch then
 			-- Phones and tablets have Roblox's thumbstick in the bottom-left
@@ -123,101 +101,72 @@ function Loadout.start()
 			openButton.Text = "Shop [L]"
 		end
 	end)
-	openButton.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
-	openButton.Font = Enum.Font.GothamBold
-	openButton.TextColor3 = Color3.new(1, 1, 1)
-	openButton.TextSize = 16
-	corner(openButton, 8)
-	openButton.Parent = gui
 	openButton.Visible = false -- the Weapons tile (MenuTiles) and the L key open the shop now
 
-	-- The menu itself.
-	local panel = Instance.new("Frame")
-	panel.AnchorPoint = Vector2.new(0.5, 0.5)
-	panel.Position = UDim2.new(0.5, 0, 0.5, 0)
-	-- 90% of the screen, so it fits a small phone; capped by sizeLimit, so
-	-- computers see the same size as before.
-	panel.Size = UDim2.new(0.9, 0, 0.9, 0)
-	panel.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
-	panel.Active = true -- taps on the panel don't fire your weapon
-	panel.Visible = false
-	corner(panel, 12)
-	panel.Parent = gui
-
-	local sizeLimit = Instance.new("UISizeConstraint")
-	sizeLimit.MaxSize = Vector2.new(540, 470)
-	sizeLimit.Parent = panel
-
-	text({
-		Position = UDim2.new(0, 20, 0, 12),
-		Size = UDim2.new(0.5, 0, 0, 30),
-		Font = Enum.Font.GothamBold,
-		TextSize = 22,
-		Text = "Shop",
-	}).Parent = panel
-
-	local pointsLabel = text({
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -60, 0, 14),
-		Size = UDim2.new(0, 200, 0, 28),
-		Font = Enum.Font.GothamBold,
-		TextSize = 18,
-		TextColor3 = GOLD,
-		TextXAlignment = Enum.TextXAlignment.Right,
+	-- The menu itself: 90% of the screen so it fits a small phone, capped so
+	-- computers get the same size as before.
+	local shopPanel = Components.panel(gui, {
+		name = "ShopPanel",
+		title = "Shop",
+		size = UDim2.new(0.9, 0, 0.9, 0),
+		maxSize = Vector2.new(540, 470),
 	})
-	pointsLabel.Parent = panel
+	local panel = shopPanel.frame
+	local content = shopPanel.content
+
+	-- Points, in the title bar beside the close button.
+	local pointsLabel = Components.label(panel.Body.TitleBar, "", "label", "Gold")
+	pointsLabel.AutomaticSize = Enum.AutomaticSize.None
+	pointsLabel.AnchorPoint = Vector2.new(1, 0.5)
+	pointsLabel.Position = UDim2.new(1, -52, 0.5, 0)
+	pointsLabel.Size = UDim2.new(0, 150, 1, 0)
+	pointsLabel.TextXAlignment = Enum.TextXAlignment.Right
+	pointsLabel.TextWrapped = false
 
 	-- Hints, and the result of the last purchase.
-	local message = text({
-		Position = UDim2.new(0, 20, 0, 42),
-		Size = UDim2.new(1, -40, 0, 26),
-		TextColor3 = Color3.fromRGB(170, 170, 180),
-		TextWrapped = true,
-		TextScaled = true, -- shrinks to fit a narrow phone screen
-	})
-	message.Parent = panel
-	local messageTextLimit = Instance.new("UITextSizeConstraint")
-	messageTextLimit.MaxTextSize = 14
-	messageTextLimit.MinTextSize = 9
-	messageTextLimit.Parent = message
+	local message = Components.label(content, "", "small", "Muted")
+	message.AutomaticSize = Enum.AutomaticSize.None
+	message.Size = UDim2.new(1, 0, 0, 30)
+	message.LayoutOrder = 1
 	local DEFAULT_MESSAGE = "Earn points each round. Your equipped weapon is given when a round starts."
 	message.Text = DEFAULT_MESSAGE
 
-	local closeButton = Instance.new("TextButton")
-	local closeSize = Responsive.tapSize(34)
-	closeButton.Position = UDim2.new(1, -14 - closeSize, 0, 12)
-	closeButton.Size = UDim2.new(0, closeSize, 0, closeSize)
-	closeButton.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
-	closeButton.Font = Enum.Font.GothamBold
-	closeButton.TextColor3 = Color3.new(1, 1, 1)
-	closeButton.TextSize = 18
-	closeButton.Text = "X"
-	corner(closeButton, 8)
-	closeButton.Parent = panel
+	local function setMessage(reply: string, success: boolean?)
+		message.Text = reply
+		Theme.register(message, "TextColor3", if success == nil then "Muted" elseif success then "Good" else "Danger")
+	end
 
-	local list = Instance.new("ScrollingFrame")
-	list.Position = UDim2.new(0, 12, 0, 112)
-	list.Size = UDim2.new(1, -24, 1, -124)
-	list.BackgroundTransparency = 1
-	list.BorderSizePixel = 0
-	list.ScrollBarThickness = 6
-	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	list.CanvasSize = UDim2.new()
-	list.Parent = panel
+	-- Two tabs (Weapons and Cosmetics) over a box that holds the two lists.
+	local weaponsList: ScrollingFrame, cosmeticList: ScrollingFrame
+	local tabStrip, selectTab
+	local function showTab(cosmetics: boolean)
+		weaponsList.Visible = not cosmetics
+		cosmeticList.Visible = cosmetics
+		selectTab(if cosmetics then "cosmetics" else "weapons")
+	end
+	tabStrip, selectTab = Components.tabStrip(content, {
+		{ id = "weapons", label = "Weapons" },
+		{ id = "cosmetics", label = "Cosmetics" },
+	}, function(id)
+		showTab(id == "cosmetics")
+	end)
+	tabStrip.LayoutOrder = 2
 
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 8)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = list
+	-- Both lists fill what is left under the message and the tabs.
+	local listBox = Instance.new("Frame")
+	listBox.LayoutOrder = 3
+	listBox.BackgroundTransparency = 1
+	listBox.Size = UDim2.new(1, 0, 1, -(30 + Responsive.tapSize(36) + Theme.Spacing.sm * 2))
+	listBox.Parent = content
+	weaponsList = Components.scrollList(listBox, Theme.Spacing.sm)
+	cosmeticList = Components.scrollList(listBox, Theme.Spacing.sm)
+	local list = weaponsList
 
 	local rows: { Row } = {}
 	local buying = false
 
 	-- The Utility section (gadgets), below the weapons. It updates itself.
-	GadgetShop.build(list, function(reply: string, success: boolean)
-		message.Text = reply
-		message.TextColor3 = if success then Color3.fromRGB(120, 230, 140) else Color3.fromRGB(255, 110, 110)
-	end)
+	GadgetShop.build(list, setMessage)
 
 	local function refresh()
 		local owned = ownedSet()
@@ -226,25 +175,22 @@ function Loadout.start()
 		local bonuses = weaponBonuses()
 		pointsLabel.Text = `{points} points`
 		for _, row in rows do
+			local hasBonus = owned[row.name] and bonuses[row.name]
 			row.bonusLabel.Text = bonusLine(row.name, owned[row.name] == true, bonuses)
-			row.bonusLabel.TextColor3 = if owned[row.name] and bonuses[row.name] then GOLD else Color3.fromRGB(130, 130, 140)
+			Theme.register(row.bonusLabel, "TextColor3", if hasBonus then "Gold" else "Muted")
 			local button = row.button
 			if row.name == equipped then
 				button.Text = "Equipped"
-				button.BackgroundColor3 = Color3.fromRGB(40, 140, 70)
-				button.AutoButtonColor = false
+				Components.setButtonState(button, "equipped")
 			elseif owned[row.name] then
 				button.Text = "Equip"
-				button.BackgroundColor3 = Color3.fromRGB(60, 90, 160)
-				button.AutoButtonColor = true
+				Components.setButtonState(button, "equip")
 			elseif points >= row.price then
 				button.Text = `Buy · {row.price}`
-				button.BackgroundColor3 = Color3.fromRGB(190, 140, 20)
-				button.AutoButtonColor = true
+				Components.setButtonState(button, "buy")
 			else
 				button.Text = `{row.price} pts`
-				button.BackgroundColor3 = Color3.fromRGB(55, 55, 62)
-				button.AutoButtonColor = false
+				Components.setButtonState(button, "locked")
 			end
 		end
 	end
@@ -263,13 +209,23 @@ function Loadout.start()
 		end)
 		buying = false
 		if not ok then
-			message.Text = "Couldn't reach the shop. Try again."
-			message.TextColor3 = Color3.fromRGB(255, 110, 110)
+			setMessage("Couldn't reach the shop. Try again.", false)
 		else
-			message.Text = reply
-			message.TextColor3 = if success then Color3.fromRGB(120, 230, 140) else Color3.fromRGB(255, 110, 110)
+			setMessage(reply, success)
 		end
 		refresh()
+	end
+
+	-- The Buy / Equip button on the right of a row.
+	local function rowButton(parent: Instance): TextButton
+		local button = Components.button(parent, "", {
+			size = UDim2.new(0, 118, 0, Responsive.tapSize(36)),
+			style = "body",
+		})
+		button.Font = Theme.Font.Label
+		button.AnchorPoint = Vector2.new(1, 0.5)
+		button.Position = UDim2.new(1, -10, 0.5, 0)
+		return button
 	end
 
 	-- One row per weapon.
@@ -277,66 +233,24 @@ function Loadout.start()
 		local weapon = Weapons[name]
 		local rarity = Rarities[weapon.Rarity] or Rarities.Common
 
-		local rowFrame = Instance.new("Frame")
-		rowFrame.LayoutOrder = index
-		rowFrame.Size = UDim2.new(1, -10, 0, 78)
-		rowFrame.BackgroundColor3 = Color3.fromRGB(38, 38, 48)
-		corner(rowFrame, 8)
-		rowFrame.Parent = list
+		local rowFrame = Components.card(list, 86, index)
 
 		local stripe = Instance.new("Frame")
 		stripe.Size = UDim2.new(0, 6, 1, 0)
-		stripe.BackgroundColor3 = rarity.Color
+		stripe.BackgroundColor3 = rarity.Color -- data colour, same in every look
 		stripe.BorderSizePixel = 0
-		corner(stripe, 3)
+		Components.corner(stripe, 3)
 		stripe.Parent = rowFrame
 
-		text({
-			Position = UDim2.new(0, 18, 0, 6),
-			Size = UDim2.new(1, -150, 0, 20),
-			Font = Enum.Font.GothamBold,
-			TextSize = 16,
-			TextColor3 = rarity.Color,
-			Text = `{name}  ·  {weapon.Rarity}`,
-		}).Parent = rowFrame
-
-		text({
-			Position = UDim2.new(0, 18, 0, 26),
-			Size = UDim2.new(1, -150, 0, 16),
-			TextSize = 13,
-			TextColor3 = Color3.fromRGB(200, 200, 210),
-			Text = weapon.Description or "",
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}).Parent = rowFrame
-
-		text({
-			Position = UDim2.new(0, 18, 0, 42),
-			Size = UDim2.new(1, -150, 0, 16),
-			TextSize = 12,
-			TextColor3 = Color3.fromRGB(150, 150, 160),
-			Text = statLine(weapon),
-		}).Parent = rowFrame
-
+		local textWidth = UDim2.new(1, -150, 0, 18)
+		Components.textAt(rowFrame, `{name}  ·  {weapon.Rarity}`, "label", rarity.Color, UDim2.new(0, 18, 0, 6), UDim2.new(1, -150, 0, 22))
+		Components.textAt(rowFrame, weapon.Description or "", "body", "Muted", UDim2.new(0, 18, 0, 29), textWidth)
+		Components.textAt(rowFrame, statLine(weapon), "small", "Muted", UDim2.new(0, 18, 0, 49), UDim2.new(1, -150, 0, 16))
 		-- The weapon's rolled bonus stat (filled in by refresh).
-		local bonusLabel = text({
-			Position = UDim2.new(0, 18, 0, 58),
-			Size = UDim2.new(1, -150, 0, 16),
-			TextSize = 12,
-			Font = Enum.Font.GothamBold,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		})
-		bonusLabel.Parent = rowFrame
+		local bonusLabel = Components.textAt(rowFrame, "", "small", "Muted", UDim2.new(0, 18, 0, 66), UDim2.new(1, -150, 0, 16))
+		bonusLabel.Font = Theme.Font.Label
 
-		local button = Instance.new("TextButton")
-		button.AnchorPoint = Vector2.new(1, 0.5)
-		button.Position = UDim2.new(1, -10, 0.5, 0)
-		button.Size = UDim2.new(0, 118, 0, Responsive.tapSize(36))
-		button.Font = Enum.Font.GothamBold
-		button.TextSize = 14
-		button.TextColor3 = Color3.new(1, 1, 1)
-		corner(button, 8)
-		button.Parent = rowFrame
-
+		local button = rowButton(rowFrame)
 		local row: Row = { name = name, price = priceOf(weapon), button = button, bonusLabel = bonusLabel }
 		button.Activated:Connect(function()
 			onRowClicked(row)
@@ -345,55 +259,9 @@ function Loadout.start()
 	end
 
 	-- Cosmetics tab ------------------------------------------------------
-	-- Two tabs at the top of the panel: Weapons (the list above) and
-	-- Cosmetics (looks only: weapon skins, trails, boss skins, kill
-	-- effects). Buying and equipping are checked by the server, like weapons.
-	local TAB_ON = Color3.fromRGB(70, 70, 90)
-	local TAB_OFF = Color3.fromRGB(38, 38, 48)
-
-	-- Same place and size as the weapons list.
-	local cosmeticList = Instance.new("ScrollingFrame")
-	cosmeticList.Position = list.Position
-	cosmeticList.Size = list.Size
-	cosmeticList.BackgroundTransparency = 1
-	cosmeticList.BorderSizePixel = 0
-	cosmeticList.ScrollBarThickness = 6
-	cosmeticList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	cosmeticList.CanvasSize = UDim2.new()
+	-- Looks only: weapon skins, trails, boss skins, kill effects. Buying and
+	-- equipping are checked by the server, like weapons.
 	cosmeticList.Visible = false
-	cosmeticList.Parent = panel
-	local cosmeticLayout = Instance.new("UIListLayout")
-	cosmeticLayout.Padding = UDim.new(0, 8)
-	cosmeticLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	cosmeticLayout.Parent = cosmeticList
-
-	local function makeTab(label: string, x: number): TextButton
-		local tab = Instance.new("TextButton")
-		tab.Position = UDim2.new(x, if x == 0 then 12 else 4, 0, 74)
-		tab.Size = UDim2.new(0.5, -16, 0, 32)
-		tab.Font = Enum.Font.GothamBold
-		tab.TextSize = 15
-		tab.TextColor3 = Color3.new(1, 1, 1)
-		tab.Text = label
-		corner(tab, 8)
-		tab.Parent = panel
-		return tab
-	end
-	local weaponsTab = makeTab("Weapons", 0)
-	local cosmeticsTab = makeTab("Cosmetics", 0.5)
-
-	local function showTab(cosmetics: boolean)
-		list.Visible = not cosmetics
-		cosmeticList.Visible = cosmetics
-		weaponsTab.BackgroundColor3 = if cosmetics then TAB_OFF else TAB_ON
-		cosmeticsTab.BackgroundColor3 = if cosmetics then TAB_ON else TAB_OFF
-	end
-	weaponsTab.Activated:Connect(function()
-		showTab(false)
-	end)
-	cosmeticsTab.Activated:Connect(function()
-		showTab(true)
-	end)
 	showTab(false)
 
 	local CATEGORY_TITLES = {
@@ -420,21 +288,17 @@ function Loadout.start()
 		for _, row in cosmeticRows do
 			local button = row.button
 			if equipped[row.name] then
-				button.Text = "Equipped"
-				button.BackgroundColor3 = Color3.fromRGB(40, 140, 70)
-				button.AutoButtonColor = true -- click again to take it off
+				button.Text = "Equipped" -- click again to take it off
+				Components.setButtonState(button, "equipped")
 			elseif owned[row.name] then
 				button.Text = "Equip"
-				button.BackgroundColor3 = Color3.fromRGB(60, 90, 160)
-				button.AutoButtonColor = true
+				Components.setButtonState(button, "equip")
 			elseif points >= row.price then
 				button.Text = `Buy · {row.price}`
-				button.BackgroundColor3 = Color3.fromRGB(190, 140, 20)
-				button.AutoButtonColor = true
+				Components.setButtonState(button, "buy")
 			else
 				button.Text = `{row.price} pts`
-				button.BackgroundColor3 = Color3.fromRGB(55, 55, 62)
-				button.AutoButtonColor = false
+				Components.setButtonState(button, "locked")
 			end
 		end
 	end
@@ -453,11 +317,9 @@ function Loadout.start()
 		end)
 		buying = false
 		if not ok then
-			message.Text = "Couldn't reach the shop. Try again."
-			message.TextColor3 = Color3.fromRGB(255, 110, 110)
+			setMessage("Couldn't reach the shop. Try again.", false)
 		else
-			message.Text = reply
-			message.TextColor3 = if success then Color3.fromRGB(120, 230, 140) else Color3.fromRGB(255, 110, 110)
+			setMessage(reply, success)
 		end
 		refreshCosmetics()
 	end
@@ -475,30 +337,26 @@ function Loadout.start()
 		local item = Cosmetics[id]
 		if item.Category ~= lastCategory then
 			lastCategory = item.Category
-			local heading = text({
-				Size = UDim2.new(1, -10, 0, 22),
-				Font = Enum.Font.GothamBold,
-				TextSize = 14,
-				TextColor3 = GOLD,
-				Text = CATEGORY_TITLES[item.Category] or item.Category,
-			})
+			local heading = Components.textAt(
+				cosmeticList,
+				CATEGORY_TITLES[item.Category] or item.Category,
+				"label",
+				"Gold",
+				UDim2.new(),
+				UDim2.new(1, 0, 0, 26)
+			)
 			heading.LayoutOrder = index * 2 - 1
-			heading.Parent = cosmeticList
 		end
 
-		local rowFrame = Instance.new("Frame")
-		rowFrame.LayoutOrder = index * 2
-		rowFrame.Size = UDim2.new(1, -10, 0, 52)
-		rowFrame.BackgroundColor3 = Color3.fromRGB(38, 38, 48)
-		corner(rowFrame, 8)
-		rowFrame.Parent = cosmeticList
+		local rowFrame = Components.card(cosmeticList, 56, index * 2)
 
 		-- A colour swatch: shows what the item looks like.
 		local swatch = Instance.new("Frame")
 		swatch.Position = UDim2.new(0, 10, 0.5, -15)
 		swatch.Size = UDim2.new(0, 30, 0, 30)
 		swatch.BackgroundColor3 = item.Color
-		corner(swatch, 15)
+		Components.corner(swatch, 15)
+		Components.stroke(swatch, "Text")
 		swatch.Parent = rowFrame
 		if item.Color2 then
 			local gradient = Instance.new("UIGradient")
@@ -507,34 +365,10 @@ function Loadout.start()
 			swatch.BackgroundColor3 = Color3.new(1, 1, 1) -- the gradient tints it
 		end
 
-		text({
-			Position = UDim2.new(0, 50, 0, 7),
-			Size = UDim2.new(1, -180, 0, 20),
-			Font = Enum.Font.GothamBold,
-			TextSize = 16,
-			Text = item.DisplayName,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}).Parent = rowFrame
+		Components.textAt(rowFrame, item.DisplayName, "label", "Text", UDim2.new(0, 50, 0, 6), UDim2.new(1, -180, 0, 22))
+		Components.textAt(rowFrame, item.Description, "body", "Muted", UDim2.new(0, 50, 0, 30), UDim2.new(1, -180, 0, 18))
 
-		text({
-			Position = UDim2.new(0, 50, 0, 28),
-			Size = UDim2.new(1, -180, 0, 16),
-			TextSize = 13,
-			TextColor3 = Color3.fromRGB(200, 200, 210),
-			Text = item.Description,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}).Parent = rowFrame
-
-		local button = Instance.new("TextButton")
-		button.AnchorPoint = Vector2.new(1, 0.5)
-		button.Position = UDim2.new(1, -10, 0.5, 0)
-		button.Size = UDim2.new(0, 118, 0, Responsive.tapSize(36))
-		button.Font = Enum.Font.GothamBold
-		button.TextSize = 14
-		button.TextColor3 = Color3.new(1, 1, 1)
-		corner(button, 8)
-		button.Parent = rowFrame
-
+		local button = rowButton(rowFrame)
 		local row: Row = { name = id, price = item.Price, button = button }
 		button.Activated:Connect(function()
 			onCosmeticClicked(row)
@@ -551,14 +385,12 @@ function Loadout.start()
 	local function toggle()
 		panel.Visible = not panel.Visible
 		if panel.Visible then
-			message.Text = DEFAULT_MESSAGE
-			message.TextColor3 = Color3.fromRGB(170, 170, 180)
+			setMessage(DEFAULT_MESSAGE, nil)
 			refresh()
 		end
 	end
 
 	openButton.Activated:Connect(toggle)
-	closeButton.Activated:Connect(toggle)
 
 	-- Opens the shop on a tab (the lobby tiles and pads use these). Opening
 	-- again while it's already open just switches tab; it never closes it.
@@ -614,35 +446,23 @@ function Loadout.start()
 		summary.Position = UDim2.new(0.5, 0, y, 0)
 	end)
 	summary.Size = UDim2.new(0, 360, 0, 100)
-	summary.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
 	summary.Visible = false
-	corner(summary, 12)
+	Theme.register(summary, "BackgroundColor3", "Panel")
+	Components.corner(summary, Theme.Radius.Panel)
+	Components.stroke(summary, "Gold", 3)
 	summary.Parent = gui
 
-	local summaryStroke = Instance.new("UIStroke")
-	summaryStroke.Thickness = 3
-	summaryStroke.Color = GOLD
-	summaryStroke.Parent = summary
+	local summaryTotal = Components.label(summary, "", "heading", "Gold")
+	summaryTotal.AutomaticSize = Enum.AutomaticSize.None
+	summaryTotal.Position = UDim2.new(0, 0, 0, 10)
+	summaryTotal.Size = UDim2.new(1, 0, 0, 40)
+	summaryTotal.TextXAlignment = Enum.TextXAlignment.Center
 
-	local summaryTotal = text({
-		Position = UDim2.new(0, 0, 0, 10),
-		Size = UDim2.new(1, 0, 0, 40),
-		Font = Enum.Font.GothamBold,
-		TextSize = 30,
-		TextColor3 = GOLD,
-		TextXAlignment = Enum.TextXAlignment.Center,
-	})
-	summaryTotal.Parent = summary
-
-	local summaryBreakdown = text({
-		Position = UDim2.new(0, 10, 0, 52),
-		Size = UDim2.new(1, -20, 0, 40),
-		TextSize = 14,
-		TextColor3 = Color3.fromRGB(210, 210, 220),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextWrapped = true,
-	})
-	summaryBreakdown.Parent = summary
+	local summaryBreakdown = Components.label(summary, "", "body", "Muted")
+	summaryBreakdown.AutomaticSize = Enum.AutomaticSize.None
+	summaryBreakdown.Position = UDim2.new(0, 10, 0, 52)
+	summaryBreakdown.Size = UDim2.new(1, -20, 0, 40)
+	summaryBreakdown.TextXAlignment = Enum.TextXAlignment.Center
 
 	local summaryToken = 0
 	Remotes.RoundSummary.OnClientEvent:Connect(function(points: number, breakdown: string)
