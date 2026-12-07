@@ -69,9 +69,17 @@ SERVER_MAX_LENGTH = {"Smash": ("Smash", "Cooldown")}
 # Per-boss overrides of the tables above: a boss's own animation can need
 # different markers (the Warlock does not roar). Looked up before the shared tables.
 BOSS_REQUIRED_MARKERS = {
-	"Warlock": {"Spawn": ["Appear", "Cast"], "Attack": ["Release"]},
+	"Warlock": {
+		"Spawn": ["Appear", "Cast"], "Attack": ["Release"],
+		"Meteor": ["Cast", "Impact"], "Nova": ["Impact"], "Blink": ["Arrive"],
+	},
 }
-BOSS_SERVER_TIMING = {}
+BOSS_SERVER_TIMING = {
+	"Warlock": {
+		"Meteor": [("Impact", "Meteor", "Delay")],
+		"Nova": [("Impact", "Nova", "WindUp")],
+	},
+}
 BOSS_SERVER_MAX_LENGTH = {
 	"Warlock": {"Attack": ("Fireball", "Cooldown")},
 }

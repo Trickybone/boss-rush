@@ -143,6 +143,150 @@ ATTACK = [
 	(24, STANCE),
 ]
 
+# ===========================================================================
+# BATCH 2
+# Timing at 30 fps (marker time = (marker frame - 1) / 30):
+#   Meteor  Cast f7  0.200 s (the server draws the warning circle on use and is
+#                     busy for BusyTime 0.3 s); Impact f49 1.600 s = Meteor Delay
+#   Nova    Impact f22 0.700 s = Nova (Slam) WindUp 0.7
+#   Blink   Arrive f1: the server moves him on the click, so the clip starts
+#           in the arrival pose
+# ===========================================================================
+
+# METEOR (R, heavy magical attack): a brief gathering dip, then both hands
+# thrown to the sky and HELD while the rock falls (1.6 s), pulled down at the
+# end as if dragging it to earth; Impact is the moment it lands. 72 frames.
+SKY = pose(STANCE, hip=0, knee=2, stance=5, lean_lower=-2, lean_upper=-10, head_pitch=-26, arm=(170, 24, 8, 0))
+METEOR = [
+	(1, STANCE),
+	# f3 ANTICIPATION: a small dip, hands gathering at his waist.
+	(3, pose(STANCE, hip=10, knee=20, lean_lower=2, lean_upper=8, head_pitch=10, arm=(30, 20, 70, 10))),
+	# f5 WINDUP: rising, arms swinging up.
+	(5, pose(STANCE, hip=2, knee=4, lean_lower=0, lean_upper=-4, head_pitch=-8, arm=(112, 22, 30, 6))),
+	# f7 EXECUTION (Cast): hands thrown to the sky, head back.
+	(7, SKY),
+	# f20-34: held, with a slow tremor and a slow drift upward.
+	(20, pose(SKY, lean_upper=-11, head_pitch=-28, arm=(173, 26, 6, 0))),
+	(34, pose(SKY, lean_upper=-9, head_pitch=-25, arm=(171, 22, 8, 0))),
+	# f40-47: he drags the rock down, fists closing.
+	(40, pose(SKY, lean_upper=-8, head_pitch=-20, arm=(160, 20, 14, 12))),
+	(44, pose(STANCE, hip=6, knee=12, lean_lower=1, lean_upper=2, head_pitch=-2, arm=(108, 18, 36, 18))),
+	(47, pose(STANCE, hip=14, knee=28, lean_lower=3, lean_upper=14, head_pitch=8, arm=(58, 14, 56, 22))),
+	# f49 IMPACT: the weight lands in his stance, fists at his waist.
+	(49, pose(STANCE, hip=18, knee=36, stance=5, lean_lower=4, lean_upper=18, head_pitch=12, arm=(40, 12, 70, 24))),
+	# f53 FOLLOW-THROUGH: holds the crouch, a breath out.
+	(53, pose(STANCE, hip=16, knee=32, stance=5, lean_lower=3.5, lean_upper=16, head_pitch=10, arm=(36, 14, 66, 22))),
+	# f60-72 RECOVERY.
+	(60, pose(STANCE, hip=7, knee=14, lean_lower=2, lean_upper=7, head_pitch=7, arm=(24, 14, 62, 16))),
+	(72, STANCE),
+]
+
+# NOVA (Q, AoE): he draws everything in to his chest, rises onto his toes with
+# his hands overhead (the charge), then drives both palms down and out so the
+# shockwave leaves him. Impact lands at 0.7 s = the Slam WindUp. 60 frames.
+NOVA = [
+	(1, STANCE),
+	# f5 ANTICIPATION: draws in, hunched, hands clasped at the chest.
+	(5, pose(STANCE, hip=22, knee=44, stance=5, lean_lower=3, lean_upper=14, head_pitch=16, arm=(50, 6, 122, 22))),
+	# f12 WINDUP: rises, hands lifting overhead.
+	(12, pose(STANCE, hip=2, knee=4, lean_lower=-1, lean_upper=-6, head_pitch=-14, height=0.12, arm=(120, 18, 40, 10))),
+	# f17: full stretch overhead, a held trembling beat.
+	(17, pose(STANCE, hip=0, knee=2, stance=4, lean_lower=-2, lean_upper=-10, head_pitch=-22, height=0.2, arm=(158, 20, 14, 6))),
+	(19, pose(STANCE, hip=2, knee=4, stance=4, lean_lower=0, lean_upper=-6, head_pitch=-18, height=0.14, arm=(138, 20, 20, 6))),
+	# f22 EXECUTION / IMPACT: palms driven down and out, the body drops.
+	(22, pose(STANCE, hip=32, knee=62, stance=8, lean_lower=6, lean_upper=26, head_pitch=14, arm=(22, 52, 8, 0))),
+	# f25-34 FOLLOW-THROUGH: the shockwave leaves him; arms stay wide.
+	(25, pose(STANCE, hip=34, knee=66, stance=8, lean_lower=7, lean_upper=28, head_pitch=16, arm=(26, 66, 6, 0))),
+	(34, pose(STANCE, hip=30, knee=58, stance=7, lean_lower=6, lean_upper=24, head_pitch=14, arm=(28, 60, 12, 0))),
+	# f46-60 RECOVERY: straightens, hands return to the front.
+	(46, pose(STANCE, hip=10, knee=20, lean_lower=3, lean_upper=10, head_pitch=9, arm=(22, 26, 46, 10))),
+	(60, STANCE),
+]
+
+# BLINK (E, teleport): the server moves him on the click, so the clip is the
+# ARRIVAL: he lands low and leaning, cloak-arms trailing behind, then rises
+# and settles. Marker Arrive at f1: a vanish effect belongs at the OLD spot
+# before it, an appear effect here. 20 frames = 0.63 s.
+BLINK = [
+	(1, pose(STANCE, hip=22, knee=42, stance=6, lean_lower=6, lean_upper=18, head_pitch=14, arm=(-28, 20, 24, 6))),
+	# f5: rising, arms start to sweep forward.
+	(5, pose(STANCE, hip=14, knee=26, stance=5, lean_lower=4, lean_upper=12, head_pitch=10, arm=(6, 22, 40, 10))),
+	# f9: upright, arms in front, a fraction of overshoot (follow-through).
+	(9, pose(STANCE, hip=2, knee=4, lean_lower=-1, lean_upper=-2, head_pitch=2, arm=(38, 18, 54, 14))),
+	(14, pose(STANCE, hip=3, knee=6, lean_lower=1, lean_upper=2, head_pitch=4, arm=(22, 13, 60, 14))),
+	(20, STANCE),
+]
+
+# HIT REACTION: a short flinch of the chest, head and arms; the legs keep the
+# idle stance (see the note on Brute_HitReact). Marker Hit at the blow.
+# 18 frames = 0.6 s.
+HIT_REACT = [
+	(1, STANCE),
+	# f3 the blow: chest snaps back, head jerks, arms flare.
+	(3, pose(STANCE, lean_upper=-6, head_pitch=-14, arm=(10, 38, 48, 10))),
+	(6, pose(STANCE, lean_upper=-8, head_pitch=-16, roll_upper=3, arm=(12, 42, 44, 8))),
+	# f10 rebound: a short, controlled lean forward.
+	(10, pose(STANCE, lean_upper=8, head_pitch=10, roll_upper=-1, arm=(16, 18, 66, 14))),
+	(14, pose(STANCE, lean_upper=5, head_pitch=7, arm=(17, 14, 63, 14))),
+	(18, STANCE),
+]
+
+# STAGGER: a heavy hit throws him off balance; he reels, catches himself, and
+# straightens with a cold stare. Marker Hit at the blow. 46 frames = 1.5 s.
+STAGGER = [
+	(1, STANCE),
+	# f4 the blow: knees give, head snaps back.
+	(4, pose(STANCE, hip=16, knee=32, stance=6, lean_lower=2, lean_upper=-4, head_pitch=-20, arm=(20, 44, 30, 0))),
+	# f9 thrown back, one arm flung out.
+	(9, pose(STANCE, hip=8, knee=16, stance=7, lean_lower=-4, lean_upper=-10, head_pitch=-14, roll_upper=6, twist_upper=8,
+		armR=(54, 40, 26, 0), armL=(-10, 50, 40, 0))),
+	# f16 lurches forward, head down.
+	(16, pose(STANCE, hip=18, knee=36, stance=6, lean_lower=8, lean_upper=26, head_pitch=22, roll_upper=-6, twist_upper=-8,
+		sway=-0.1, armR=(20, 28, 30, 0), armL=(30, 30, 24, 0))),
+	# f24 sways the other way, a hand reaching to steady himself.
+	(24, pose(STANCE, hip=14, knee=28, stance=6, lean_lower=4, lean_upper=14, head_pitch=10, roll_lower=-3, roll_upper=-8,
+		twist_upper=10, sway=0.12, armR=(-4, 46, 40, 6), armL=(46, 30, 30, 0))),
+	# f32 catches himself and rises, head last.
+	(32, pose(STANCE, hip=8, knee=16, stance=4, lean_lower=3, lean_upper=8, head_pitch=8, armR=(26, 20, 56, 12), armL=(28, 18, 56, 12))),
+	(40, pose(STANCE, hip=4, knee=8, lean_lower=1.5, lean_upper=4, head_pitch=5.5, arm=(19, 13, 61, 14))),
+	(46, STANCE),
+]
+
+# DEATH: the killing blow, he reels, falls to his knees head thrown back
+# (defiant), the head sinks, he slumps forward and topples face down; the last
+# frames are a held pose (stop on the last frame in Roblox). GroundHit is the
+# body landing. 96 frames = 3.2 s.
+W_KNEEL = pose(STANCE, hip=4, knee=95, stance=4, lean_lower=6, lean_upper=14, head_pitch=-16,
+	foot_flat=0.0, foot_extra=-90, arm=(34, 30, 40, 4))
+W_LYING = pose(
+	STANCE, plant=False, height=-2.3, root_pitch=90, hip=-90, knee=2, stance=5, foot_flat=0.0,
+	lean_lower=0, lean_upper=0, head_pitch=76, arm=(95, 12, 6, 0),
+)
+DEATH = [
+	(1, STANCE),
+	# f4 the killing blow.
+	(4, pose(STANCE, hip=18, knee=36, stance=6, lean_lower=2, lean_upper=-4, head_pitch=-22, arm=(24, 46, 30, 0))),
+	# f10 reels, arms out.
+	(10, pose(STANCE, hip=8, knee=16, stance=7, lean_lower=-6, lean_upper=-10, head_pitch=-12, arm=(36, 54, 26, 0))),
+	# f18 one knee buckles.
+	(18, pose(STANCE, legR=(22, 62), legL=(8, 26), stance=6, lean_lower=2, lean_upper=6, head_pitch=-6, roll_upper=-5, arm=(20, 40, 34, 0))),
+	# f22 down toward his knees (held up a touch so the toes don't dig in).
+	(22, pose(STANCE, hip=7, knee=72, stance=4, lean_lower=4, lean_upper=10, head_pitch=-10, roll_upper=-3, foot_flat=0.0, foot_extra=-50, height=0.45, arm=(26, 32, 38, 2))),
+	# f26-40 on both knees, head still thrown back, arms open: defiant to the end.
+	(26, W_KNEEL),
+	(40, pose(W_KNEEL, lean_upper=12, head_pitch=-20, arm=(30, 34, 40, 4))),
+	# f50 the strength leaves him: head and chest sink.
+	(50, pose(W_KNEEL, lean_lower=10, lean_upper=26, head_pitch=26, arm=(22, 20, 24, 0))),
+	# f54-64 topples forward, face first.
+	(54, pose(W_KNEEL, plant=False, height=-1.25, root_pitch=18, lean_lower=14, lean_upper=30, head_pitch=34, arm=(46, 12, 6, 0))),
+	(60, pose(W_KNEEL, plant=False, height=-0.68, root_pitch=52, lean_lower=2, lean_upper=14, hip=-40, knee=20, foot_extra=-40, head_pitch=48, arm=(70, 12, 6, 0))),
+	# f67 GROUND HIT, a small bounce, then still.
+	(67, W_LYING),
+	(70, pose(W_LYING, height=-2.15, head_pitch=70)),
+	(78, W_LYING),
+	(96, W_LYING),
+]
+
 
 def main():
 	bpy.ops.wm.open_mainfile(filepath=RIG_FILE)
@@ -166,6 +310,18 @@ def main():
 			description="Appears kneeling and bowed, rises, throws his arms wide as power surges in, settles into Warlock_Idle."),
 		make("Warlock_Attack", ATTACK, ends_in_idle=True, holds_idle_stance=True, markers=[(5, "Release")],
 			description="Basic Fireball: quick draw-back and a sharp one-handed thrust. Release = the ball leaves (server fires on click)."),
+		make("Warlock_Meteor", METEOR, ends_in_idle=True, markers=[(7, "Cast"), (49, "Impact")],
+			description="R, heavy attack: hands thrown skyward and held while the rock falls, dragged down at the end. Impact = Meteor Delay."),
+		make("Warlock_Nova", NOVA, ends_in_idle=True, markers=[(22, "Impact")],
+			description="Q, AoE: draws in, rises overhead, drives both palms down and out. Impact = Nova WindUp."),
+		make("Warlock_Blink", BLINK, ends_in_idle=True, markers=[(1, "Arrive")],
+			description="E, teleport: the arrival (the server moves him on the click): lands low, rises, settles."),
+		make("Warlock_HitReact", HIT_REACT, ends_in_idle=True, holds_idle_stance=True, markers=[(3, "Hit")],
+			description="Short flinch: chest, head and arms react, legs hold the idle stance."),
+		make("Warlock_Stagger", STAGGER, ends_in_idle=True, markers=[(4, "Hit")],
+			description="Thrown off balance: reels, catches himself, straightens."),
+		make("Warlock_Death", DEATH, markers=[(67, "GroundHit")],
+			description="Killing blow, kneels defiant, slumps, topples face down (hold the last frame)."),
 	]
 	spawn = made[1]
 	scene.frame_start, scene.frame_end = 1, 121

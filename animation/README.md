@@ -132,10 +132,10 @@ both, so the animation timings do not depend on which branch is merged.
 |---|---|---|---|
 | Spawn, Idle | none (client-side visuals) | none | **batch 1, done** |
 | Attack (basic projectile) | `Fireball` (Projectile, fired **on click**, Cooldown 0.8, no WindUp) | Release must be early; clip must fit 0.8 s | **batch 1, done** |
-| Heavy magical attack | `Meteor` (R): Kind Meteor, BusyTime 0.3, Delay 1.6 before the rock lands | cast ends ~0.3 s, impact at the Delay | batch 2 |
-| AoE magical attack | `Nova` (Q): Kind Slam, WindUp 0.7 | impact at 0.7 s | batch 2 |
-| Teleport | `Blink` (E): Kind Blink, instant | vanish pose must be at the very start | batch 2 |
-| Hit reaction, stagger, death | none (reuse the Brute's markers) | none | batch 2 |
+| Heavy magical attack | `Meteor` (R): Kind Meteor, BusyTime 0.3, Delay 1.6 before the rock lands | cast ends ~0.3 s, impact at the Delay | **batch 2, done** |
+| AoE magical attack | `Nova` (Q): Kind Slam, WindUp 0.7 | impact at 0.7 s | **batch 2, done** |
+| Teleport | `Blink` (E): Kind Blink, instant | vanish pose must be at the very start | **batch 2, done** |
+| Hit reaction, stagger, death | none (reuse the Brute's markers) | none | **batch 2, done** |
 
 **Summoner** (Scale 1.6, strategic controller)
 
@@ -155,6 +155,17 @@ both, so the animation timings do not depend on which branch is merged.
 | Warlock_Idle | 120 loop | 4.0 s | none | n/a |
 | Warlock_Spawn | 96 | 3.17 s | Appear 0.233 s, Cast 1.833 s | n/a (no server spawn timing) |
 | Warlock_Attack | 24 | 0.77 s | Release 0.133 s | length inside the 0.8 s Fireball Cooldown (checked). **The server spawns the Fireball on the click itself**, so the ball leaves ~0.13 s before the hand does; same kind of gap as the Brute's Smash. |
+
+### Warlock batch 2 timing
+
+| Animation | Frames | Length | Markers | Matches server? |
+|---|---|---|---|---|
+| Warlock_Meteor | 72 | 2.37 s | Cast 0.200 s, Impact 1.600 s | Impact = Meteor `Delay` 1.6 (checked). The server is busy only `BusyTime` 0.3 s, so the hands stay up while he can already move: play it at Action priority, or stop it early if he walks. |
+| Warlock_Nova | 60 | 1.97 s | Impact 0.700 s | = Nova (Slam) `WindUp` 0.7 (checked) |
+| Warlock_Blink | 20 | 0.63 s | Arrive 0.000 s | the server teleports on the click, so the clip is the arrival; put a vanish effect at the old spot, not in this clip |
+| Warlock_HitReact | 18 | 0.57 s | Hit 0.067 s | no server timing |
+| Warlock_Stagger | 46 | 1.50 s | Hit 0.100 s | no server timing |
+| Warlock_Death | 96 | 3.17 s | GroundHit 2.200 s | no server timing; hold the last frame |
 
 Files: `animation/Warlock.blend` (made by `tools/blender/author_warlock.py`),
 exports in `animation/export/Warlock/` (gitignored, regenerate with
