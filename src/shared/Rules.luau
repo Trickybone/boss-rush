@@ -93,6 +93,37 @@ function Rules.sanitize(raw: any): Data
 	return data
 end
 
+-- Session lock -------------------------------------------------------------
+-- The saved table carries a `SessionLock = { Id, At }` field while a server
+-- has the player (see PlayerData.luau). `Id` is that server's unique id,
+-- `At` is os.time() when it was last refreshed.
+
+-- Is the save locked by a *different*, still-live server? A missing,
+-- broken, own or expired (older than `timeout` seconds) lock is free.
+function Rules.lockedByOther(lock: unknown, serverId: string, now: number, timeout: number): boolean
+	if typeof(lock) ~= "table" then
+		return false
+	end
+	local id, at = (lock :: any).Id, (lock :: any).At
+	if typeof(id) ~= "string" or typeof(at) ~= "number" or at ~= at then
+		return false -- junk lock: never let it block anyone
+	end
+	if id == serverId then
+		return false
+	end
+	-- A stamp from the future (clock skew) counts as just made, but only
+	-- up to `timeout` ahead, so a bad stamp can't lock the save for long.
+	return now - at < timeout and at - now < timeout
+end
+
+-- The table to save: the player's data plus the lock (nil = release it).
+-- A copy, so the live data never gets the lock field.
+function Rules.dataToSave(data: Data, serverId: string, now: number, keepLock: boolean): { [string]: any }
+	local copy = table.clone(data) :: any
+	copy.SessionLock = if keepLock then { Id = serverId, At = now } else nil
+	return copy
+end
+
 -- Can this player buy the weapon? `name` comes from the client, so it can
 -- be anything. Returns true, or false and a message for the player.
 function Rules.checkPurchase(data: Data, name: unknown): (boolean, string?)
@@ -174,7 +205,32 @@ function Rules.roundPoints(
 			add("boss time", seconds / 60 * (rules.BossPerMinute or 0))
 		end
 	end
+	-- The per-round cap (alt accounts can't farm one round).
+	local capped = Rules.capRoundPoints(total, isBoss)
+	if capped < total then
+		table.insert(parts, `capped at {capped}`)
+		total = capped
+	end
 	return total, table.concat(parts, ", ")
+end
+
+-- The most points one player can earn in a round (the boss has its own,
+-- higher cap). Junk (NaN, negative) counts as 0.
+function Rules.capRoundPoints(points: number, isBoss: boolean): number
+	local cap = if isBoss then Config.Points.BossMaxPerRound else Config.Points.MaxPerRound
+	if not (points > 0) then
+		return 0
+	end
+	return math.min(math.floor(points), cap)
+end
+
+-- The most EXP one player can earn in a round (same idea as points).
+function Rules.capRoundExp(exp: number, isBoss: boolean): number
+	local cap = if isBoss then Config.Points.BossMaxExpPerRound else Config.Points.MaxExpPerRound
+	if not (exp > 0) then
+		return 0
+	end
+	return math.min(math.floor(exp), cap)
 end
 
 -- Does a won round count as a win (Wins, boss mastery)? Not if the fight
@@ -278,13 +334,74 @@ end
 
 -- Did the character move further sideways in `dt` seconds than walking
 -- (plus lag slack) allows? Falling and jumping (up/down) are ignored.
-function Rules.movedTooFar(from: Vector3, to: Vector3, walkSpeed: number, dt: number): boolean
-	local anti = Config.AntiCheat
+function Rules.sidewaysDistance(from: Vector3, to: Vector3): number
 	local dx, dz = to.X - from.X, to.Z - from.Z
-	local sideways = math.sqrt(dx * dx + dz * dz)
-	local allowed = math.max(walkSpeed, 0) * anti.SpeedTolerance * dt + anti.SpeedSlack
+	return math.sqrt(dx * dx + dz * dz)
+end
+
+-- `extra` = extra studs allowed this check (an excuse window's distance
+-- budget for a launch the server sent; 0/nil = none).
+function Rules.movedTooFar(from: Vector3, to: Vector3, walkSpeed: number, dt: number, extra: number?): boolean
+	local anti = Config.AntiCheat
+	local sideways = Rules.sidewaysDistance(from, to)
+	local allowed = math.max(walkSpeed, 0) * anti.SpeedTolerance * dt + anti.SpeedSlack + math.max(extra or 0, 0)
 	-- NaN (a broken position) never compares as smaller, so treat it as too far.
 	return not (sideways <= allowed)
+end
+
+-- Sustained speed (leaky bucket). Returns the new "debt": the old debt plus
+-- the studs moved beyond WalkSpeed * SustainedTolerance * dt (+ `extra`),
+-- never below 0, so slow walking pays it back. Beyond Config.AntiCheat.
+-- SpeedDebtLimit (Rules.speedingTooLong) the player is speed hacking.
+function Rules.speedDebt(debt: number, sideways: number, walkSpeed: number, dt: number, extra: number?): number
+	local anti = Config.AntiCheat
+	local allowed = math.max(walkSpeed, 0) * anti.SustainedTolerance * dt + math.max(extra or 0, 0)
+	local over = sideways - allowed
+	if over ~= over then
+		return math.huge -- NaN position
+	end
+	return math.max(0, debt + over)
+end
+
+function Rules.speedingTooLong(debt: number): boolean
+	return debt > Config.AntiCheat.SpeedDebtLimit
+end
+
+-- Excuse windows: the server launches someone (knockback, Dash, charge,
+-- leap, blink), so the movement check must allow that one move. An excuse
+-- is { untilTime, distance }: it ends after `seconds` (+ ExcuseLag) and lets
+-- `distance` extra studs through in total. Both are capped, and a new
+-- excuse only extends a live one up to the same caps, so many small
+-- excuses can't add up to a long teleport.
+type Excuse = { untilTime: number, distance: number }
+
+function Rules.mergeExcuse(current: Excuse?, now: number, seconds: number, distance: number): Excuse
+	local anti = Config.AntiCheat
+	local safeSeconds = math.clamp(seconds == seconds and seconds or 0, 0, anti.MaxExcuseSeconds)
+	local safeDistance = math.clamp(distance == distance and distance or 0, 0, anti.MaxExcuseDistance)
+	local untilTime = now + safeSeconds + anti.ExcuseLag
+	if current ~= nil and current.untilTime > now then
+		untilTime = math.max(untilTime, current.untilTime)
+		safeDistance = math.min(safeDistance + current.distance, anti.MaxExcuseDistance)
+	end
+	return { untilTime = untilTime, distance = safeDistance }
+end
+
+-- How many extra studs an excuse allows right now (0 once it has ended).
+function Rules.excuseDistance(excuse: Excuse?, now: number): number
+	if excuse and excuse.untilTime > now then
+		return excuse.distance
+	end
+	return 0
+end
+
+-- The excuse after a check that saw `sideways` studs of movement: the
+-- distance used up is gone for good. nil once the window has ended.
+function Rules.spendExcuse(excuse: Excuse?, now: number, sideways: number): Excuse?
+	if not excuse or excuse.untilTime <= now then
+		return nil
+	end
+	return { untilTime = excuse.untilTime, distance = math.max(0, excuse.distance - sideways) }
 end
 
 -- Is `position` inside the arena? The arena is a box (its Model's

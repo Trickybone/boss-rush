@@ -115,6 +115,10 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
     streak, saved-progress sanitising, plus the `Progression.luau` data.
   - `tests/sprint.spec.luau` tests the sprint rules (stamina, speed, easing, anti-cheat fit).
   - `tests/devnpc.spec.luau` tests the dev solo NPC rules (opponent choice, when the AI attacks, moves and uses abilities) and `Config.Dev.AttackDummy`.
+  - `tests/auditfixes.spec.luau` tests the movement check (sustained speed,
+    bounded excuse windows from `Combat.excuseMovement(player, seconds,
+    distance)`), the per-round points/EXP cap (`Config.Points.MaxPerRound`)
+    and the DataStore session lock rules (`Rules.lockedByOther`).
   - `tests/data.spec.luau` checks every weapon, rarity, boss and sound data
     file has the fields the scripts need (a new boss is checked automatically;
     ability Kinds are read from `BossAbilities.luau`).

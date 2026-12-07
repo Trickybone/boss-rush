@@ -89,7 +89,8 @@ function RoundStats.finish(participants: { Player }, boss: any, bossId: string, 
 			points, breakdown = Rules.roundPoints(stats, isBoss, won, fightSeconds, player == mvp)
 			PlayerData.addPoints(player, points)
 			-- EXP follows the points (Shared/Progression.luau).
-			PlayerData.addExp(player, ProgressionRules.expForPoints(points))
+			-- (also capped per round, like the points inside roundPoints)
+			PlayerData.addExp(player, Rules.capRoundExp(ProgressionRules.expForPoints(points), isBoss))
 			-- Someone who's been on since yesterday gets today's reward.
 			PlayerData.checkDaily(player)
 		end

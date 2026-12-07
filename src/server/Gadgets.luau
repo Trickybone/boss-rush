@@ -201,14 +201,15 @@ function handlers.Heal(ctx, def)
 end
 
 -- Launches the player's own character (their device runs its physics,
--- like Combat.push). `excuse` = seconds the movement check lets them move
--- fast; 0 for launches that stay within normal walking distance.
+-- like Combat.push). `excuse` = extra studs the movement check lets them
+-- cover (see Combat.excuseMovement); 0 for launches that stay within
+-- normal walking distance.
 local function launch(player: Player, velocity: Vector3, hold: number, excuse: number)
 	Remotes.ApplyVelocity:FireClient(player, velocity, hold)
 	if excuse > 0 then
-		-- Kept short on purpose: while excused, a cheater could teleport.
-		local untilTime = os.clock() + excuse
-		Combat.movementExcusedUntil[player] = math.max(Combat.movementExcusedUntil[player] or 0, untilTime)
+		-- Kept short and limited in distance on purpose: while excused, a
+		-- cheater could teleport. `excuse` is the studs the launch covers.
+		Combat.excuseMovement(player, hold, excuse)
 	end
 end
 
@@ -217,7 +218,7 @@ end
 function handlers.Dash(ctx, def)
 	local direction = ctx.move or aimDirection(ctx)
 	Effects.burst(ctx.root.Position, 3, Color3.fromRGB(120, 220, 255))
-	launch(ctx.player, direction * def.Speed, def.Duration, def.Duration + 0.6)
+	launch(ctx.player, direction * def.Speed, def.Duration, def.Speed * def.Duration + 5)
 	return true
 end
 

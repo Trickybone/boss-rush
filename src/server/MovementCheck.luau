@@ -5,8 +5,12 @@
 --
 --   1. Teleport check: moved much further sideways than walking allows?
 --      Put them back where they last were. Launches the server itself
---      sent (knockback, charge, leap, blink) are excused through
---      Combat.excuseMovement.
+--      sent (knockback, Dash, charge, leap, blink) are excused through
+--      Combat.excuseMovement, but only for a short time and a limited
+--      distance, so an excuse can't hide a long teleport.
+--      Also a "speed debt" (leaky bucket): running a bit too fast for
+--      several checks in a row (a speed hack under the teleport limit) is
+--      caught too.
 --   2. Arena bounds: outside the arena (with a generous margin) for a few
 --      seconds? They die. This stops a boss hiding in the sky until time
 --      runs out, which would otherwise be a free win every round.
@@ -30,6 +34,7 @@ type LastGood = { character: Model, pivot: CFrame, at: number }
 
 local lastGood: { [Player]: LastGood } = {}
 local outsideSince: { [Player]: number } = {}
+local speedDebt: { [Player]: number } = {}
 
 -- The arena's box, worked out once per round from the live arena in
 -- Workspace (nil = no bounds check, e.g. the map has no arenas and rounds
@@ -69,6 +74,7 @@ end
 local function forget(player: Player)
 	lastGood[player] = nil
 	outsideSince[player] = nil
+	speedDebt[player] = nil
 end
 
 local function checkPlayer(player: Player, now: number, dt: number)
@@ -81,13 +87,28 @@ local function checkPlayer(player: Player, now: number, dt: number)
 
 	-- 1. Teleport check.
 	local previous = lastGood[player]
-	local excused = (Combat.movementExcusedUntil[player] or 0) > now
-	if
-		previous
-		and previous.character == character
-		and not excused
-		and Rules.movedTooFar(previous.pivot.Position, position, humanoid.WalkSpeed, dt)
-	then
+	local excuse = Combat.movementExcuse[player]
+	local extra = Rules.excuseDistance(excuse, now) -- 0 once the window has ended
+	local caught = false
+	if previous and previous.character == character then
+		local sideways = Rules.sidewaysDistance(previous.pivot.Position, position)
+		-- Downed fighters have WalkSpeed 0 and are pinned by Revive: no speed
+		-- debt for them (small slides would otherwise add up).
+		local debt = 0
+		if not character:GetAttribute("Downed") then
+			debt = Rules.speedDebt(speedDebt[player] or 0, sideways, humanoid.WalkSpeed, dt, extra)
+		end
+		caught = Rules.movedTooFar(previous.pivot.Position, position, humanoid.WalkSpeed, dt, extra)
+			or Rules.speedingTooLong(debt)
+		speedDebt[player] = if caught then 0 else debt
+		-- The excuse's distance is used up only by movement beyond normal
+		-- walking, so walking around doesn't eat a launch's budget.
+		local walked = math.max(humanoid.WalkSpeed, 0) * Config.AntiCheat.SpeedTolerance * dt
+		Combat.movementExcuse[player] = Rules.spendExcuse(excuse, now, math.max(0, sideways - walked))
+	else
+		speedDebt[player] = 0
+	end
+	if caught and previous then
 		character:PivotTo(previous.pivot) -- back to the last good spot
 		position = previous.pivot.Position
 	else
@@ -166,6 +187,7 @@ function MovementCheck.start()
 				-- Between rounds everyone is respawned and moved: start fresh.
 				table.clear(lastGood)
 				table.clear(outsideSince)
+				table.clear(speedDebt)
 			end
 		end
 	end)

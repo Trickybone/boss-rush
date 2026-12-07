@@ -313,7 +313,9 @@ function Combat.push(humanoid: Humanoid, velocity: Vector3, hold: number?)
 	local player = Players:GetPlayerFromCharacter(humanoid.Parent)
 	if player then
 		Remotes.ApplyVelocity:FireClient(player, velocity, hold or 0.25)
-		Combat.excuseMovement(player, hold or 0.25)
+		-- Flat speed times the push time, plus some for the slide afterwards.
+		local flatSpeed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+		Combat.excuseMovement(player, hold or 0.25, flatSpeed * ((hold or 0.25) + 0.3))
 	end
 end
 
@@ -344,12 +346,13 @@ function Combat.launchBoss(boss: any, velocity: Vector3, hold: number)
 end
 
 -- Moves the server caused (knockback, charge, leap, blink) are fast on
--- purpose: tell MovementCheck not to treat them as cheating. The extra
--- seconds cover the flight after the push and network lag.
-Combat.movementExcusedUntil = {} :: { [Player]: number }
-function Combat.excuseMovement(player: Player, seconds: number)
-	local untilTime = os.clock() + seconds + 1.5
-	Combat.movementExcusedUntil[player] = math.max(Combat.movementExcusedUntil[player] or 0, untilTime)
+-- purpose: tell MovementCheck not to treat them as cheating. An excuse is
+-- short (`seconds` of flight plus a little lag time) AND limited to
+-- `distance` extra studs, so it can't hide a long teleport
+-- (Rules.mergeExcuse caps both).
+Combat.movementExcuse = {} :: { [any]: { untilTime: number, distance: number } }
+function Combat.excuseMovement(player: Player, seconds: number, distance: number)
+	Combat.movementExcuse[player] = Rules.mergeExcuse(Combat.movementExcuse[player], os.clock(), seconds, distance)
 end
 
 -- Every living humanoid with a part inside the sphere, once each.
@@ -675,7 +678,7 @@ function Combat.start()
 	Remotes.FireWeapon.OnServerEvent:Connect(onFireWeapon)
 	Players.PlayerRemoving:Connect(function(player)
 		lastFired[player] = nil
-		Combat.movementExcusedUntil[player] = nil
+		Combat.movementExcuse[player] = nil
 		Combat.damageBoost[player] = nil
 		Combat.lastAttacker[player] = nil
 	end)

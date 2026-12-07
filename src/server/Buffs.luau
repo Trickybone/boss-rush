@@ -64,7 +64,7 @@ function Buffs.refresh(player: Player)
 		-- the movement check switched off.
 		local lastPlain = humanoid:GetAttribute("PlainSpeed")
 		if typeof(lastPlain) == "number" and plain < lastPlain then
-			Combat.excuseMovement(player, 0)
+			Combat.excuseMovement(player, 0, lastPlain * Config.AntiCheat.CheckInterval)
 		end
 		humanoid:SetAttribute("PlainSpeed", plain)
 	end

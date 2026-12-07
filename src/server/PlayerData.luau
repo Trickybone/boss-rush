@@ -50,7 +50,14 @@ type Data = Rules.Data
 type Session = {
 	data: Data,
 	canSave: boolean, -- false if loading failed: never overwrite real data
+	leaving: boolean?, -- the final save (which releases the lock) has started
+	lockId: string, -- this session's own lock id (server id + a fresh GUID)
 }
+
+-- Unique per server. Each session's lock id is this plus a fresh GUID, so
+-- even a quick leave-and-rejoin on the SAME server sees the old session's
+-- lock and waits for its final save, instead of loading stale data.
+local SERVER_ID = HttpService:GenerateGUID(false)
 
 local STORE_NAME = "PlayerData_v1"
 local store: DataStore? = nil
@@ -243,30 +250,81 @@ function PlayerData.checkDaily(player: Player)
 	end
 end
 
-local function save(player: Player)
+-- Saves the player's data. `release` = this is the last save (they're
+-- leaving or the server is closing): it also removes the session lock.
+-- UpdateAsync checks the lock and writes in one step, so if another server
+-- has taken the data over meanwhile we write nothing (never overwrite theirs).
+local function save(player: Player, release: boolean?)
 	local session = sessions[player]
 	if not (session and session.canSave and store) then
 		return
+	end
+	if session.leaving and not release then
+		return -- the final save is on its way; an autosave must not re-lock
+	end
+	if release then
+		session.leaving = true
 	end
 	local dataStore = store :: DataStore
 	-- DataStores sometimes fail for a moment: try a few times before
 	-- giving up, so a hiccup when someone leaves doesn't lose their points.
 	for attempt = 1, 3 do
+		local lostLock = false
 		local ok, err = pcall(function()
-			dataStore:SetAsync(storeKey(player), session.data, { player.UserId })
+			dataStore:UpdateAsync(storeKey(player), function(old)
+				if session.leaving and not release then
+					return nil -- the final save came first: don't re-lock after it
+				end
+				local lock = if typeof(old) == "table" then old.SessionLock else nil
+				if Rules.lockedByOther(lock, session.lockId, os.time(), Config.LockTimeout) then
+					lostLock = true
+					return nil -- cancel: someone else owns this data now
+				end
+				lostLock = false
+				return Rules.dataToSave(session.data, session.lockId, os.time(), not release), { player.UserId }
+			end)
 		end)
 		if ok then
+			if lostLock then
+				session.canSave = false
+				warn(`{player.Name}'s data is locked by another server: not saving from this one.`)
+			end
 			return
 		end
 		warn(`Failed to save data for {player.Name} (attempt {attempt}):`, err)
+		if session.leaving and not release then
+			return
+		end
 		if attempt < 3 then
 			task.wait(1)
 		end
 	end
 end
 
+-- Removes our lock from a player's save without changing anything else
+-- (used when they leave while their data was still loading).
+local function releaseLock(userId: number, lockId: string)
+	local dataStore = store :: DataStore
+	for _ = 1, 3 do
+		local ok = pcall(function()
+			dataStore:UpdateAsync(`u_{userId}`, function(old)
+				if typeof(old) ~= "table" or typeof(old.SessionLock) ~= "table" or old.SessionLock.Id ~= lockId then
+					return nil -- not ours: leave it alone
+				end
+				local new = table.clone(old)
+				new.SessionLock = nil
+				return new, { userId }
+			end)
+		end)
+		if ok then
+			return
+		end
+		task.wait(1)
+	end
+end
+
 local function load(player: Player)
-	local session: Session = { data = defaultData(), canSave = false }
+	local session: Session = { data = defaultData(), canSave = false, lockId = `{SERVER_ID}:{HttpService:GenerateGUID(false)}` }
 	sessions[player] = session
 
 	local leaderstats = Instance.new("Folder")
@@ -285,23 +343,59 @@ local function load(player: Player)
 
 	if store then
 		local dataStore = store :: DataStore
-		for attempt = 1, 3 do
+		local startedAt = os.clock()
+		local attempt = 0
+		while player.Parent and attempt < 3 do
+			-- Takes the session lock and reads the data in one UpdateAsync, so
+			-- two servers can't both load the same save.
+			local locked = false
 			local ok, raw = pcall(function()
-				return dataStore:GetAsync(storeKey(player))
+				return dataStore:UpdateAsync(storeKey(player), function(old)
+					local current = if typeof(old) == "table" then old else {}
+					if Rules.lockedByOther(current.SessionLock, session.lockId, os.time(), Config.LockTimeout) then
+						locked = true
+						return nil -- cancel: another server has this player
+					end
+					locked = false
+					local new = table.clone(current)
+					new.SessionLock = { Id = session.lockId, At = os.time() }
+					return new, { player.UserId }
+				end)
 			end)
-			if ok then
+			if ok and locked then
+				-- Probably the server they just left is still saving. Wait a
+				-- little for it to let go (this doesn't use up an attempt).
+				if os.clock() - startedAt >= Config.LockWait then
+					warn(`{player.Name}'s data is in use by another server; playing without saving.`)
+					-- Later, so the player's screen is ready to show it.
+					task.delay(8, function()
+						if player.Parent then
+							tell(player, "Your data is still in use by another server, so this visit won't be saved. Rejoin in a few minutes.")
+						end
+					end)
+					break
+				end
+				task.wait(Config.LockRetry)
+			elseif ok then
+				if not player.Parent then
+					-- Left while we were waiting: let go of the lock again.
+					task.spawn(releaseLock, player.UserId, session.lockId)
+					return
+				end
 				session.data = sanitize(raw)
 				session.canSave = true
 				-- Owned weapons from before bonus stats existed (and the
 				-- starter weapon on a first visit) roll their bonus now.
 				ProgressionRules.fillMissingBonuses(session.data.Progress, session.data.Owned, math.random)
 				break
+			else
+				attempt += 1
+				warn(`Loading data for {player.Name} failed (attempt {attempt}):`, raw)
+				if RunService:IsStudio() then
+					break -- usually means API access is off in Studio; don't wait
+				end
+				task.wait(2)
 			end
-			warn(`Loading data for {player.Name} failed (attempt {attempt}):`, raw)
-			if RunService:IsStudio() then
-				break -- usually means API access is off in Studio; don't wait
-			end
-			task.wait(2)
 		end
 	end
 	if not session.canSave then
@@ -674,7 +768,7 @@ function PlayerData.start()
 	end
 
 	Players.PlayerRemoving:Connect(function(player)
-		save(player)
+		save(player, true) -- the last save: also releases the session lock
 		sessions[player] = nil
 		lastEquipAt[player] = nil
 		lastTitleAt[player] = nil
@@ -689,7 +783,7 @@ function PlayerData.start()
 		for player in sessions do
 			pending += 1
 			task.spawn(function()
-				save(player)
+				save(player, true) -- release the lock so a rejoin isn't delayed
 				pending -= 1
 			end)
 		end

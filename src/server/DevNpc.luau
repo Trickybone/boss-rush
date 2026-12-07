@@ -371,7 +371,7 @@ function DevNpc.clear()
 	for _, actor in activeActors do
 		actor.active = false
 		actor.Parent = nil
-		Combat.movementExcusedUntil[actor :: any] = nil
+		Combat.movementExcuse[actor :: any] = nil
 	end
 	table.clear(activeActors)
 	folder():ClearAllChildren()
