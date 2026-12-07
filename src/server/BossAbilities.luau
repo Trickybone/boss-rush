@@ -116,7 +116,7 @@ function handlers.Charge(ctx, a)
 			return
 		end
 		Combat.launchBoss(ctx.player, direction * a.Speed, a.Duration)
-		Combat.excuseMovement(ctx.player, a.Duration)
+		Combat.excuseMovement(ctx.player, a.Duration, a.Speed * a.Duration + 10)
 		Effects.sound(a.ImpactSound or "Charge", ctx.root.Position)
 
 		local alreadyHit: { [Humanoid]: boolean } = {}
@@ -153,7 +153,7 @@ function handlers.Leap(ctx, a)
 	Effects.circle(landing, a.Radius, airTime, ctx.def.Color)
 	Effects.sound(a.CastSound or "Leap", start)
 	Combat.launchBoss(ctx.player, sideways + Vector3.new(0, upward, 0), airTime)
-	Combat.excuseMovement(ctx.player, airTime)
+	Combat.excuseMovement(ctx.player, airTime, sideways.Magnitude * airTime + 10)
 	task.spawn(function()
 		task.wait(airTime)
 		if not stillGoing(ctx) then
@@ -177,7 +177,8 @@ function handlers.Blink(ctx, a)
 	Effects.burst(ctx.root.Position, 6, ctx.def.Color)
 	local position = spot + Vector3.new(0, standHeight(ctx), 0)
 	local facing = aimDirection(ctx)
-	Combat.excuseMovement(ctx.player, 0) -- a teleport the server made
+	-- A teleport the server made: excuse just this distance.
+	Combat.excuseMovement(ctx.player, 0, flat(position - ctx.root.Position).Magnitude + 5)
 	ctx.character:PivotTo(CFrame.lookAt(position, position + facing))
 	Effects.burst(position, 6, ctx.def.Color)
 	Effects.sound(a.CastSound or "Blink", position)

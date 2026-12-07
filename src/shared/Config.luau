@@ -56,6 +56,14 @@ local Config = {
 		-- The boss plays alone against everyone, so it earns this much per
 		-- minute it fought (rounds shorter than MinRoundTime pay none).
 		BossPerMinute = 8,
+		-- Most points (and EXP) one player can earn in a single round, so
+		-- alt accounts can't farm a round. Set well above a great round
+		-- (about 250 for a fighter), so honest players never hit it.
+		-- The boss plays alone, so it gets a higher cap.
+		MaxPerRound = 300,
+		BossMaxPerRound = 450,
+		MaxExpPerRound = 300,
+		BossMaxExpPerRound = 450,
 	},
 
 	-- Boss queue: when true, every round a fighter plays adds BossQueuePerRound
@@ -104,6 +112,16 @@ local Config = {
 
 	-- Saving (DataStore).
 	AutosaveInterval = 120, -- seconds
+	-- Session lock (PlayerData.luau): while a server has a player's data, it
+	-- stamps a lock in the save so a second server can't load and then
+	-- overwrite it (item duplication). The lock is released when the player
+	-- leaves, and refreshed by every autosave. A lock older than LockTimeout
+	-- is stale (the server crashed) and is taken over. A joining player waits
+	-- up to LockWait seconds (trying every LockRetry) for a leaving server to
+	-- release it, then plays without saving rather than risk the data.
+	LockTimeout = 180, -- must be longer than AutosaveInterval
+	LockWait = 25,
+	LockRetry = 3,
 
 	-- Dev mode: a "DEV" panel (or F2) with testing tools. The server checks
 	-- who is allowed, so other players can never use it.
@@ -158,8 +176,21 @@ local Config = {
 		-- WalkSpeed * SpeedTolerance * time + SpeedSlack (slack covers lag).
 		-- Launches the server sends (knockback, charge, leap, blink) are
 		-- excused. Too far = moved back to the last good spot.
-		SpeedTolerance = 1.5,
-		SpeedSlack = 20,
+		-- (Server-side WalkSpeed already includes sprint and buffs.)
+		SpeedTolerance = 1.25,
+		SpeedSlack = 8,
+		-- Sustained speed check: a leaky bucket. Every check adds the studs
+		-- moved beyond WalkSpeed * SustainedTolerance * time, and walking
+		-- normally drains it. Over SpeedDebtLimit = a speed hack that stays
+		-- just under the one-step teleport limit. Lag bursts are a few studs.
+		SustainedTolerance = 1.1,
+		SpeedDebtLimit = 14,
+		-- Excuse windows (knockback, Dash, charge, leap, blink): a window is
+		-- short (its seconds + ExcuseLag for one check and lag) AND has a
+		-- distance budget, so it can't hide a long teleport. Both are capped.
+		ExcuseLag = 0.75,
+		MaxExcuseSeconds = 2,
+		MaxExcuseDistance = 130,
 		-- Arena bounds: anyone more than BoundsMargin studs outside the arena
 		-- Model's box (sideways or below), or more than BoundsHeight studs
 		-- above its highest Spawns part, for OutOfBoundsTime seconds dies.
