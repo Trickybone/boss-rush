@@ -75,7 +75,9 @@ local Config = {
 
 	-- Queue Box (Queue.luau): when the map has a `QueueZone` part, only players
 	-- standing in it take part in the next round. MinPlayers is 1 in Studio.
-	Queue = { MinPlayers = 2, MaxPlayers = 8 },
+	-- LockSeconds: in the last seconds of the Intermission the queue is locked, so
+	-- stepping out of the box (or being moved out) can no longer cancel the round.
+	Queue = { MinPlayers = 2, MaxPlayers = 8, LockSeconds = 3 },
 
 	-- Round features (RoundStats, LastHuman, Revive, Callouts, Hazards,
 	-- SupplyDrops in src/server).

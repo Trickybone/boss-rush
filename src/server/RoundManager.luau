@@ -536,8 +536,10 @@ local function loop()
 		local enoughPlayers = true
 		for secondsLeft = intermissionTime(), 1, -1 do
 			setTimeLeft(secondsLeft)
-			task.wait(1)
-			if #eligiblePlayers() < minPlayers() then
+			if secondsLeft <= Config.Queue.LockSeconds then
+				Queue.lock() -- late walk-outs can no longer cancel the round
+			end
+() < minPlayers() then
 				enoughPlayers = false
 				break
 			end
@@ -563,6 +565,7 @@ local function loop()
 			cleanUpRound()
 			currentArena = nil
 			MovementCheck.setArena(nil)
+			Queue.unlock()
 			-- Remove the round's arena once everyone has had time to respawn
 			-- in the lobby, so nobody falls through the floor first. Only
 			-- this round's copy: Arenas.load also clears any leftover.
@@ -571,6 +574,7 @@ local function loop()
 			end
 		else
 			ArenaVote.cancel()
+			Queue.unlock()
 		end
 	end
 end

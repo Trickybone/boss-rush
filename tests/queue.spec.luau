@@ -63,6 +63,7 @@ end)
 test("Config.Queue is sane", function()
 	expect.truthy(Config.Queue.MinPlayers >= 1, "min")
 	expect.truthy(Config.Queue.MaxPlayers >= Config.Queue.MinPlayers, "max >= min")
+	expect.truthy(Config.Queue.LockSeconds >= 0, "lock seconds")
 	expect.falsy(Config.BossQueue, "the boss queue stays off")
 end)
 

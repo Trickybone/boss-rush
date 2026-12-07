@@ -51,8 +51,33 @@ function Queue.minPlayers(): number
 end
 
 -- The players who will play: in the box, earliest first, at most MaxPlayers.
+-- Frozen copy of the queue, set in the last seconds of the Intermission.
+local locked: { Player }? = nil
+
 function Queue.players(): { Player }
+	if locked then
+		-- Locked: stepping out of the box no longer drops anyone, only leaving
+		-- the server or being sent away from the lobby does.
+		local still = {}
+		for _, player in locked do
+			if player.Parent and player.Team ~= nil and player.Team.Name == "Lobby" then
+				table.insert(still, player)
+			end
+		end
+		return still
+	end
 	return table.clone(queuedList)
+end
+
+-- Freezes the queue as it is right now (no-op if already frozen).
+function Queue.lock()
+	if not locked then
+		locked = table.clone(queuedList)
+	end
+end
+
+function Queue.unlock()
+	locked = nil
 end
 
 local function isInside(player: Player, part: BasePart): boolean
