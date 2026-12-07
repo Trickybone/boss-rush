@@ -9,12 +9,12 @@ this step: a published animation is just an id.
 | File | What it is |
 |---|---|
 | `R15_Boss_Rig.blend` | The ONE shared rig: an R15 skeleton (16 bones) plus a blocky preview body. Every boss uses it. |
-| `Brute.blend` | The Brute's actions `Brute_Spawn` and `Brute_Idle` on a copy of that rig (the preview body is Brute-red). |
-| `export/` | FBX files made by the export script (ignored by git: regenerate them). |
+| `Brute.blend` | The Brute's 10 actions (below) on a copy of that rig (the preview body is Brute-red). |
+| `export/` | FBX files and `*.markers.json` made by the export script (ignored by git: regenerate them). |
 
 Scripts are in `tools/blender/`: `r15_rig.py` (rig definition + keyframing
-helpers), `build_rig.py`, `author_brute.py` (the Brute's poses),
-`validate_rig.py`, `export_actions.py` + `verify_fbx.py`, `preview_frames.py`.
+helpers), `build_rig.py`, `author_brute.py` (the Brute's poses), `validate_rig.py`,
+`export_actions.py` + `verify_fbx.py`, `timing_table.py`, `preview_frames.py`.
 
 ## Why one rig for every boss?
 
@@ -37,12 +37,87 @@ non-humanoid mesh.
   moves it (`Root`, `Waist`, `Neck`, `RightShoulder`, `RightElbow`,
   `RightWrist`, `RightHip`, `RightKnee`, `RightAnkle`, and the Left ones).
 - Never rename, add, delete, re-parent or move bones. Never scale bones.
-- Rotate with quaternions. Only `HumanoidRootPart` and `LowerTorso` may be
-  moved (location keys); everything else only rotates.
+- Rotate with quaternions. **`HumanoidRootPart` is never keyed**: it is the
+  physics root and has no joint, so Roblox ignores anything on it. The whole
+  body (crouching, hopping, falling, lying down) moves through **`LowerTorso`**,
+  the only bone that may have location keys. The exporter still writes a
+  constant track for `HumanoidRootPart`; that is expected and harmless.
+- Animations never travel or gain height on their own, except as a visual
+  pose: the game's physics moves the boss (dash, leap). (Spawn's fall from 14
+  studs up and Death's lying pose are body offsets, not physics.)
 - Action names are `<Boss>_<Animation>`, for example `Brute_Idle`. A looping
-  action has the custom property `Loop = True`, and its last frame must equal
-  its first. A `<Boss>_Spawn` must end in the first pose of `<Boss>_Idle`.
-- Only keys inside the action's frame range; a bone that never moves gets no keys.
+  action has the custom property `Loop = True`, and its last frame equals its
+  first. Every action except Death ends in the first pose of `<Boss>_Idle`.
+- Every action keys all 15 non-root bones. (A clip that keyed only some bones
+  would still export rest-pose tracks for the rest, which would override a
+  lower-priority animation in Roblox.) Hit React therefore keys the legs too,
+  holding the idle stance.
+- Only keys inside the action's frame range; each action has the named
+  markers listed below.
+
+## The Brute's actions, timing and markers
+
+Time is measured from the animation's first frame at 30 fps: a marker on frame
+`f` is `(f - first frame) / 30` seconds after the animation starts playing.
+"Frames" is what the FBX contains (a looping action drops its duplicate last
+frame). Regenerate this table with `timing_table.py`.
+
+| Action | Frames | fps | Length | Loops | Markers (frame, seconds from start) |
+|---|---|---|---|---|---|
+| `Brute_Idle` | 96 | 30 | 3.20 s | yes | - |
+| `Brute_Spawn` | 96 | 30 | 3.17 s | no | **Impact** f21 (0.667 s), **Roar** f56 (1.833 s) |
+| `Brute_Smash` | 28 | 30 | 0.90 s | no | **Impact** f8 (0.233 s) |
+| `Brute_Slam` | 64 | 30 | 2.10 s | no | **Impact** f19 (0.600 s) |
+| `Brute_Charge` | 61 | 30 | 2.00 s | no | **DashStart** f11 (0.333 s), **DashEnd** f37 (1.200 s) |
+| `Brute_Leap` | 66 | 30 | 2.17 s | no | **Launch** f5 (0.133 s), **Impact** f28 (0.900 s) |
+| `Brute_HitReact` | 18 | 30 | 0.57 s | no | **Hit** f3 (0.067 s) |
+| `Brute_Stagger` | 48 | 30 | 1.57 s | no | **Hit** f4 (0.100 s) |
+| `Brute_PhaseTransition` | 66 | 30 | 2.17 s | no | **Roar** f20 (0.633 s) |
+| `Brute_Death` | 96 | 30 | 3.17 s | no | **GroundHit** f67 (2.200 s) |
+
+How each action lines up with the server (`src/shared/Bosses/Brute.luau`
+and `BossAbilities.luau`). The validator checks the first four rows against the boss file:
+
+| Action | Ability | Marker means | Checked against the server |
+|---|---|---|---|
+| `Brute_Smash` | main attack, `Cooldown` 1.0 | `Impact` = the hammer blow | lasts 0.90 s, inside the 1.0 s `Cooldown` |
+| `Brute_Slam` | Q, `WindUp` 0.6 | `Impact` = fists hit the ground | `Impact` at 0.600 s = `WindUp` |
+| `Brute_Charge` | E, `WindUp` 0.35, `Duration` 0.85, `BusyTime` 1.2 | `DashStart` = the sprint begins; `DashEnd` = it stops | `DashStart` 0.333 s ~ `WindUp` (within one frame); `DashEnd` 1.200 s = `BusyTime` |
+| `Brute_Leap` | R, `AirTime` 0.9 | `Launch` = leaves the ground; `Impact` = crash landing | `Impact` at 0.900 s = `AirTime` |
+| `Brute_HitReact`, `Brute_Stagger` | when damaged | `Hit` = the blow | none (no server number) |
+| `Brute_PhaseTransition` | enrage | `Roar` = the eruption | none |
+| `Brute_Death` | dying | `GroundHit` = the body lands | none |
+| `Brute_Spawn` | round start | `Impact` = lands; `Roar` = chest bursts out | none |
+
+Things to know when the game plays these (all for the later controller work):
+
+- **Smash has no `WindUp`: the server hits on the click.** `fireMelee` in
+  `Combat.luau` damages immediately, but the animation's blow lands 0.233 s
+  after it starts. Until the server gets a small hit delay (game code, not part
+  of this task) the damage arrives about 0.23 s before the visible blow. The
+  windup is already as short as it can read (7 frames).
+- **Charge:** the server starts the dash after `WindUp` (0.35 s); the animation
+  reaches its first sprint pose at 0.333 s. Frames 11-37 are two full strides
+  whose last pose equals the first, so they can be looped if a dash lasts
+  longer (set the loop region in Studio). Frames 37-61 are a visual skid after
+  `BusyTime` (1.2 s) ends; the boss may act again while it finishes.
+- **Leap:** the server throws the boss up at once and he lands at 0.9 s, so the
+  animation starts its (very short) crouch immediately and its tuck and
+  unfold follow the arc; no height is keyed.
+- **Hit React / Stagger** flinch from the idle stance and return to it.
+  **Death** ends lying face down and is meant to be held (do not loop; stop on
+  the last frame). The Humanoid state will also change on death, so how the
+  body behaves after the animation is controller work.
+- Each exported FBX has a `<Action>.markers.json` next to it with the marker
+  names, frames and seconds. Studio does not read Blender markers: add the
+  same names as animation events (keyframe markers) by hand in the Animation
+  Editor if the controller will use them.
+- The animations were authored against the numbers on the `playtest` branch
+  (Charge `Duration` 0.85, `BusyTime` 1.2; Smash `Reach` 8), which come from the
+  larger-arena retune (`claude/scale-numbers-bbe2ff`). `main` still has the
+  older Charge numbers (0.6 / 0.95), so on `main` the validator reports the
+  Charge `DashEnd` check as a mismatch until that retune lands. To check against
+  another copy of the boss file: `-- --boss-dir <path to src/shared/Bosses>`.
 
 ## Daily use
 
@@ -51,35 +126,39 @@ load add-ons. If `blender` is not on your PATH, use the full path to
 `blender.exe`.
 
 ```powershell
-# 1. Look at / edit: just double-click animation/Brute.blend, or from the script:
+# 1. Look at / edit: double-click animation/Brute.blend, or rebuild it from the script:
 blender -b --factory-startup --python tools/blender/author_brute.py
 # 2. Check it (exit code 1 = something failed):
 blender -b --factory-startup animation/Brute.blend --python tools/blender/validate_rig.py
 # 3. Export every action to animation/export/*.fbx and re-import each one to check it:
 blender -b --factory-startup animation/Brute.blend --python tools/blender/export_actions.py
-# Optional: a picture of some frames (side view, character faces right):
-blender -b --factory-startup animation/Brute.blend --python tools/blender/preview_frames.py -- --action Brute_Spawn --frames 1,21,56,96 --out spawn.png
+# Optional: the timing table, or a picture of some frames (side view, character faces right):
+blender -b --factory-startup animation/Brute.blend --python tools/blender/timing_table.py
+blender -b --factory-startup animation/Brute.blend --python tools/blender/preview_frames.py -- --action Brute_Slam --frames 1,6,16,19,21 --out slam.png --height 9.5 --centre-z 4
 ```
 
 How the animation is authored: `author_brute.py` holds the poses as written-out
 keyframe tables (what the body does at each key frame, with a comment on why:
-anticipation, impact, follow-through, settle). It is a keyframing tool for
-hand-written poses, not a motion generator. You can also open `Brute.blend`
-and edit the keys by hand in the Dope Sheet or Graph Editor; run the validator
-afterwards. Re-running `author_brute.py` rebuilds `Brute.blend` from the script
-and replaces hand edits made in the file, so pick one place to edit.
+anticipation, windup, impact, follow-through, recovery). It is a keyframing
+tool for hand-written poses, not a motion generator: Blender's curves ease
+between the keys. You can also open `Brute.blend` and edit the keys by hand in
+the Dope Sheet or Graph Editor; run the validator afterwards. Re-running
+`author_brute.py` rebuilds `Brute.blend` from the script and replaces hand
+edits made in the file, so pick one place to edit. Markers are Blender pose
+markers (Dope Sheet > Action Editor > Marker menu).
 
-The exporter writes rig-only FBX (never the preview body), with no extra
-leaf bones, every frame baked. A looping action is exported without its
-duplicate last frame so the loop doesn't stutter. Each FBX is re-imported in a
-fresh Blender and the joint positions at several frames are compared with the
-source animation (this catches wrong axes, scale and frame counts).
+The exporter writes rig-only FBX (never the preview body), with no extra leaf
+bones and every frame baked. Each FBX is re-imported in a fresh Blender and
+checked: the 16 R15 bone names, exactly the expected animated tracks, the
+frame count, and that the joint positions at several frames match the source
+(this catches wrong axes, scale, missing frames and stray tracks).
 
 ## New boss checklist
 
 1. Copy `Brute.blend` to `<Boss>.blend`, delete the Brute actions, tint the preview body.
-2. Copy `author_brute.py` to `author_<boss>.py`; write that boss's poses.
-3. Keep the file/action names `<Boss>_Spawn`, `<Boss>_Idle`, ...
+2. Copy `author_brute.py` to `author_<boss>.py`; write that boss's poses and markers.
+3. Keep the action names `<Boss>_Spawn`, `<Boss>_Idle`, ... and add the boss's
+   ability timings to `SERVER_TIMING` in `validate_rig.py` if they differ.
 4. Validate, export, then follow the Roblox steps below.
 
 ## Manual steps in Roblox Studio (cannot be automated)
@@ -88,30 +167,33 @@ Only one agent or person may drive Studio at a time (see `CLAUDE.md`).
 
 1. Put an R15 rig in Studio (Avatar tab, Rig Builder, R15). The animation is
    imported onto that rig.
-2. Open the Animation Editor, select the rig, and import the FBX (the editor's
+2. Open the Animation Editor, select the rig, and import each FBX (the editor's
    menu has an import-from-FBX option; names vary a little between Studio
    versions). The bone names above are what it matches.
-3. Look at the result in the editor. **Check these three things on the first
-   import, because they were checked only inside Blender, not in Studio:**
+3. Look at the result in the editor. **Check these on the first import,
+   because everything so far was checked inside Blender only, never in Studio:**
    - the Brute faces forward (not backward or sideways);
    - the size is right: the Spawn fall should start about 14 studs above the
      ground. If it is 100 times too big or small, re-export with
      `-- --scale <factor>`;
-   - the poses match the Blender preview (no twisted limbs).
-4. Set the animation priority: **Action** for attacks and Spawn, **Idle** for
-   Idle (stagger, phase changes and death will be Action4 or Action3 later).
-   Turn on **Looping** for `Brute_Idle`.
-5. **Publish to Roblox** from the Animation Editor under the account or group
-   that owns the game. This is the step that gives the animation its id.
-6. Copy the real `rbxassetid://<number>` it shows. Nothing in the project uses
-   an animation id yet: no id has been created or published. Ids will go in
-   the boss data file once the controller code exists (a later task).
+   - the poses match the Blender previews (no twisted limbs), and moving
+     `LowerTorso` really moves the whole body (crouches visibly lower it);
+   - there is no track you didn't expect (Roblox ignores `HumanoidRootPart`).
+4. Set the priority (suggested): **Idle** for `Brute_Idle` (turn on Looping);
+   **Action** for `Spawn`, `Smash`, `Slam`, `Charge`, `Leap`; **Action2** for
+   `HitReact`; **Action3** for `Stagger` and `PhaseTransition`; **Action4** for
+   `Death`. Higher priorities win over lower ones on the same joint.
+5. Optionally add keyframe markers named like the Blender markers.
+6. **Publish to Roblox** from the Animation Editor under the account or group
+   that owns the game. This is the step that gives each animation its id.
+7. Copy the real `rbxassetid://<number>` each one shows. Nothing in the
+   project uses an animation id yet: no id has been created or published.
+   Ids will go in the boss data file once the controller code exists (a later task).
 
 ## What this does not include yet
 
-- Basic, heavy, dash, area and ultimate attacks, hit reactions, stagger,
-  phase transitions and death. The Brute's Spawn and Idle come first so the
-  pipeline can be proven in Studio before more is built on it.
-- The Roblox-side controller (playing the animations in the game) and
-  attack-marker timing against damage windows.
+- The Roblox-side controller: playing these animations in the game, switching
+  between idle, attacks, stagger and death, and tying markers to the damage
+  windows and hitboxes (including a server hit delay for Smash).
+- Other bosses' animations, an enraged idle, and extra dash variants.
 - Testing in Studio. Everything above is verified in Blender only.

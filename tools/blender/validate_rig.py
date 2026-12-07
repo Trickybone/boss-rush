@@ -1,6 +1,6 @@
 """Checks a boss .blend before its animations are exported to Roblox.
 
-  blender -b --factory-startup animation/Brute.blend --python tools/blender/validate_rig.py -- [--actions Brute_Idle,Brute_Spawn]
+  blender -b --factory-startup animation/Brute.blend --python tools/blender/validate_rig.py -- [--actions Brute_Idle,Brute_Spawn] [--boss-dir path/to/src/shared/Bosses]
 
 Prints PASS / WARN / FAIL lines and exits with code 1 if anything FAILED.
 What it checks:
@@ -12,7 +12,13 @@ What it checks:
            LowerTorso; no scale keys; no NaNs; unit quaternions; all keys
            inside the frame range; no bone keyed without ever moving.
   LOOP     a looping action ends exactly where it starts, with matching speed.
-  FLOW     <Boss>_Spawn ends in the pose <Boss>_Idle starts in.
+  FLOW     every action marked EndsInIdle finishes in the pose <Boss>_Idle
+           starts in (checked on the bones the action animates).
+  MARKERS  each action has the named markers it must have (Impact, Hit, ...),
+           inside its frame range.
+  TIMING   marker times match the server's numbers in src/shared/Bosses/
+           <Boss>.luau (Slam impact = WindUp, Leap impact = AirTime, ...), and
+           an attack finishes inside its Cooldown.
   GROUND   no joint goes below the ground (blocky shins may poke through at
            deep crouches: that is ignored, joints are what count).
 """
@@ -36,6 +42,30 @@ FLOW_ROTATION_TOLERANCE = math.radians(0.5)
 FLOW_LOCATION_TOLERANCE = 0.01
 GROUND_TOLERANCE = 0.05
 MAX_STEP = math.radians(60)  # one frame, one bone
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+MARKER_TOLERANCE = 0.04  # seconds (about one frame)
+BOSS_DIR = os.path.join(REPO, "src", "shared", "Bosses")  # --boss-dir overrides it
+
+# Markers every action must carry, by animation name (the part after "Boss_").
+REQUIRED_MARKERS = {
+	"Spawn": ["Impact", "Roar"],
+	"Smash": ["Impact"],
+	"Slam": ["Impact"],
+	"Charge": ["DashStart", "DashEnd"],
+	"Leap": ["Launch", "Impact"],
+	"HitReact": ["Hit"],
+	"Stagger": ["Hit"],
+	"PhaseTransition": ["Roar"],
+	"Death": ["GroundHit"],
+}
+# Marker times that must equal a number in the boss file: (marker, ability name, field).
+SERVER_TIMING = {
+	"Slam": [("Impact", "Slam", "WindUp")],
+	"Charge": [("DashStart", "Charge", "WindUp"), ("DashEnd", "Charge", "BusyTime")],
+	"Leap": [("Impact", "Leap", "AirTime")],
+}
+# Actions that must be over inside an ability's cooldown: (ability name, field).
+SERVER_MAX_LENGTH = {"Smash": ("Smash", "Cooldown")}
 NAME_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*$")
 CHANNEL_PATTERN = re.compile(r'^pose\.bones\["([^"]+)"\]\.(\w+)$')
 
@@ -172,6 +202,10 @@ def validate_action(rig, action):
 			report("FAIL", f"animates unknown bone '{bone}'")
 			problems += 1
 			continue
+		if bone == "HumanoidRootPart":
+			report("FAIL", "HumanoidRootPart is keyed: Roblox ignores it (it is the physics root). Move the body with LowerTorso")
+			problems += 1
+			continue
 		for prop, curve in channels:
 			if prop not in ("rotation_quaternion", "location"):
 				if (bone, prop) not in reported:
@@ -216,8 +250,8 @@ def validate_action(rig, action):
 			values = [p.co[1] for p in curve.keyframe_points]
 			if max(values) - min(values) > 1e-4:
 				moved = True
-		if not moved:
-			report("WARN", f"{bone} is keyed but never changes: delete its keys if it should stay at rest")
+		if not moved and not action.get("HoldsIdleStance"):
+			report("WARN", f"{action.name}: {bone} is keyed but never changes: delete its keys if it should stay at rest")
 
 	# No bone may flip or snap between two neighbouring frames (a raised arm
 	# legitimately turns ~180 degrees from rest, but never in one frame).
@@ -273,30 +307,100 @@ def validate_action(rig, action):
 	)
 
 
+def keyed_bones(action):
+	return {bone for bone in curves_by_bone(action) if bone in r15_rig.BONE_NAMES}
+
+
+def pose_distance_on(a, b, bones):
+	"""Like pose_distance but only for the given bones (an upper-body flinch
+	does not drive the legs, so the legs are not compared)."""
+	rotation = max((angle_between(a[0][bone], b[0][bone]) for bone in bones), default=0.0)
+	location = max((( a[1][bone] - b[1][bone]).length for bone in a[1] if bone in bones), default=0.0)
+	return rotation, location
+
+
 def validate_flow(actions):
-	"""Each <Boss>_Spawn must end where <Boss>_Idle starts."""
+	"""Every action marked EndsInIdle must end where <Boss>_Idle starts."""
 	print("== FLOW ==")
 	by_name = {a.name: a for a in actions}
-	found = False
-	for name, spawn in by_name.items():
-		if name.endswith("_Spawn"):
-			idle = by_name.get(name[: -len("_Spawn")] + "_Idle")
-			if idle is None:
-				report("WARN", f"{name} has no matching Idle to blend into")
+	checked = 0
+	for name, action in sorted(by_name.items()):
+		if not action.get("EndsInIdle"):
+			continue
+		idle = by_name.get(name.split("_")[0] + "_Idle")
+		if idle is None:
+			report("FAIL", f"{name} is marked EndsInIdle but there is no matching Idle action")
+			continue
+		checked += 1
+		bones = keyed_bones(action)
+		rotation, location = pose_distance_on(pose_at(action, action.frame_end), pose_at(idle, idle.frame_start), bones)
+		check(
+			rotation < FLOW_ROTATION_TOLERANCE and location < FLOW_LOCATION_TOLERANCE,
+			f"{name} ends exactly in {idle.name}'s first pose ({math.degrees(rotation):.3f} deg apart, {len(bones)} bones compared)",
+			f"{name} ends {math.degrees(rotation):.2f} deg / {location:.3f} studs away from {idle.name}'s first pose: it will pop",
+		)
+	if not checked:
+		report("WARN", "no EndsInIdle action found to compare")
+
+
+def server_value(boss, ability, field):
+	"""A number from src/shared/Bosses/<boss>.luau: the `field` of the attack or
+	ability called `ability`. None if the file or value is missing."""
+	path = os.path.join(BOSS_DIR, boss + ".luau")
+	if not os.path.exists(path):
+		return None
+	with open(path, encoding="utf-8") as handle:
+		text = handle.read()
+	for block in text.split('Name = "')[1:]:
+		if block.split('"')[0] == ability:
+			found = re.search(field + r"\s*=\s*([0-9.]+)", block)
+			return float(found.group(1)) if found else None
+	return None
+
+
+def validate_markers_and_timing(actions):
+	print("== MARKERS and TIMING ==")
+	for action in sorted(actions, key=lambda a: a.name):
+		boss, _, animation = action.name.partition("_")
+		markers = {m.name: m.frame for m in action.pose_markers}
+		needed = REQUIRED_MARKERS.get(animation)
+		if needed is None:
+			continue
+		missing = [m for m in needed if m not in markers]
+		outside = [m for m, f in markers.items() if f < action.frame_start or f > action.frame_end]
+		check(
+			not missing and not outside,
+			f"{action.name}: markers {', '.join(f'{m}@f{markers[m]}' for m in needed)} are inside the frame range",
+			f"{action.name}: missing markers {missing}, markers outside the range {outside}",
+		)
+		for marker, ability, field in SERVER_TIMING.get(animation, []):
+			expected = server_value(boss, ability, field)
+			if expected is None:
+				report("WARN", f"{action.name}: could not read {ability}.{field} from {boss}.luau, timing not checked")
 				continue
-			found = True
-			rotation, location = pose_distance(pose_at(spawn, spawn.frame_end), pose_at(idle, idle.frame_start))
+			if marker not in markers:
+				continue
+			seconds = (markers[marker] - action.frame_start) / r15_rig.FPS
 			check(
-				rotation < FLOW_ROTATION_TOLERANCE and location < FLOW_LOCATION_TOLERANCE,
-				f"{name} ends exactly in the first pose of {idle.name} ({math.degrees(rotation):.3f} deg apart)",
-				f"{name} ends {math.degrees(rotation):.2f} deg / {location:.3f} studs away from {idle.name}'s first pose: it will pop",
+				abs(seconds - expected) <= MARKER_TOLERANCE,
+				f"{action.name}: {marker} at {seconds:.3f} s matches server {ability}.{field} = {expected} s",
+				f"{action.name}: {marker} at {seconds:.3f} s but server {ability}.{field} = {expected} s",
 			)
-	if not found:
-		report("WARN", "no Spawn/Idle pair found to compare")
+		if animation in SERVER_MAX_LENGTH:
+			ability, field = SERVER_MAX_LENGTH[animation]
+			limit = server_value(boss, ability, field)
+			length = (action.frame_end - action.frame_start) / r15_rig.FPS
+			if limit is None:
+				report("WARN", f"{action.name}: could not read {ability}.{field}, length not checked")
+			else:
+				check(length <= limit, f"{action.name}: lasts {length:.2f} s, inside the {limit} s {field}", f"{action.name}: lasts {length:.2f} s, longer than the {limit} s {field}")
 
 
 def main():
 	args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+	global BOSS_DIR
+	if "--boss-dir" in args:
+		BOSS_DIR = args[args.index("--boss-dir") + 1]
 	only = None
 	if "--actions" in args:
 		only = args[args.index("--actions") + 1].split(",")
@@ -316,10 +420,11 @@ def main():
 				validate_action(rig, action)
 			except Exception as error:  # a broken file must be REPORTED, never crash the check
 				report("FAIL", f"{action.name}: could not be fully checked ({type(error).__name__}: {error})")
-		try:
-			validate_flow(actions)
-		except Exception as error:
-			report("FAIL", f"flow check could not run ({type(error).__name__}: {error})")
+		for step in (validate_flow, validate_markers_and_timing):
+			try:
+				step(actions)
+			except Exception as error:
+				report("FAIL", f"{step.__name__} could not run ({type(error).__name__}: {error})")
 	print(f"RESULT  {results['PASS']} passed, {results['WARN']} warnings, {results['FAIL']} failed")
 	sys.stdout.flush()
 	os._exit(1 if results["FAIL"] else 0)

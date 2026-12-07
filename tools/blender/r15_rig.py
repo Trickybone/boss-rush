@@ -26,7 +26,11 @@ FPS = 30
 LEG_LENGTH = 1.15  # upper leg = lower leg (studs), used to plant the feet
 
 # Bones whose LOCATION may be animated (everything else rotates only).
-LOCATION_BONES = ("HumanoidRootPart", "LowerTorso")
+# HumanoidRootPart is the PHYSICS root: Roblox plays animations on joints and
+# HumanoidRootPart has none, so anything keyed on it would be ignored. The
+# whole body moves (crouching, hopping, falling) through LowerTorso, whose
+# joint is "Root". HumanoidRootPart is never keyed.
+LOCATION_BONES = ("LowerTorso",)
 
 
 def _bones():
@@ -56,6 +60,7 @@ def _bones():
 BONES = _bones()
 BONE_NAMES = [b["name"] for b in BONES]
 PARENTS = {b["name"]: b["parent"] for b in BONES}
+KEYED_BONES = [name for name in BONE_NAMES if name != "HumanoidRootPart"]  # see LOCATION_BONES
 
 
 # ---------------------------------------------------------------------------
@@ -150,11 +155,16 @@ def _local_location(rig, bone_name, vector):
 
 
 # Every pose parameter and what it means. Angles in degrees, lengths in studs.
-#   height        extra height of the whole body above the ground (jumps)
+#   height        extra height of the whole body above the ground (jumps, falls)
 #   plant         True = feet stay on the ground (body drops as the knees bend)
+#   fwd           body slides forward (only when plant is False)
 #   sway          hips slide sideways (+X = character's right)
+#   root_pitch    the whole body pitches forward (+ = forward; 90 = lying face down)
 #   hip, knee     thigh swing forward (world) and knee bend (shin goes back)
+#   legR, legL    optional (hip, knee) for ONE leg; overrides hip/knee (running)
 #   stance        each leg swings outward (wide stance)
+#   foot_flat     1 = feet stay flat on the ground; 0 = feet follow the shin (lying down)
+#   foot_extra    extra foot turn on top of that (-90 with foot_flat 0 = toes point back, kneeling)
 #   lean_lower/upper   forward lean at the hips / waist (+ = forward)
 #   twist_*       turn left (+) at the hips / waist
 #   roll_*        lean right (+)
@@ -165,8 +175,8 @@ def _local_location(rig, bone_name, vector):
 #                 hanging (world, + = forward, 180 = straight up), swing
 #                 outward, elbow bend (forearm forward), hand bend
 BASE_POSE = dict(
-	height=0.0, plant=True, sway=0.0,
-	hip=0.0, knee=0.0, stance=0.0,
+	height=0.0, plant=True, fwd=0.0, sway=0.0, root_pitch=0.0,
+	hip=0.0, knee=0.0, legR=None, legL=None, stance=0.0, foot_flat=1.0, foot_extra=0.0,
 	lean_lower=0.0, lean_upper=0.0, twist_lower=0.0, twist_upper=0.0,
 	roll_lower=0.0, roll_upper=0.0,
 	head_pitch=0.0, head_yaw=0.0, head_roll=0.0,
@@ -186,36 +196,47 @@ def pose(base, arm=None, **changes):
 def solve(p):
 	"""Pose parameters -> ({bone: (rx, ry, rz)}, {bone: location vector}) in
 	armature space. Rotations on the spine, head and limbs cancel what the
-	parent bones already turned, so the numbers mean what they say in the world."""
-	lean = p["lean_lower"] + p["lean_upper"]
+	parent bones already turned, so the numbers mean what they say in the world.
+	The whole body is moved and pitched through LowerTorso (the Root joint):
+	HumanoidRootPart is never touched (Roblox ignores it)."""
+	pelvis = p["lean_lower"] + p["root_pitch"]  # how far the pelvis is tipped forward
+	lean = pelvis + p["lean_upper"]  # how far the chest is tipped forward
 	twist = p["twist_lower"] + p["twist_upper"]
 	roll = p["roll_lower"] + p["roll_upper"]
 	rot = {"HumanoidRootPart": (0.0, 0.0, 0.0)}
 	# Upright bones tip forward with a NEGATIVE rotation about +X.
-	rot["LowerTorso"] = (-p["lean_lower"], p["roll_lower"], p["twist_lower"])
+	rot["LowerTorso"] = (-pelvis, p["roll_lower"], p["twist_lower"])
 	rot["UpperTorso"] = (-p["lean_upper"], p["roll_upper"], p["twist_upper"])
 	rot["Head"] = (-p["head_pitch"] + lean, p["head_roll"] - roll, p["head_yaw"] - twist)
+	legs = {}
 	for side, s in (("Right", 1), ("Left", -1)):
 		swing, out, elbow, hand = p["arm" + side[0]]
 		# Hanging bones swing forward with a POSITIVE rotation about +X.
 		rot[f"{side}UpperArm"] = (swing + lean, -s * out - roll, 0.0)
 		rot[f"{side}LowerArm"] = (elbow, 0.0, 0.0)
 		rot[f"{side}Hand"] = (hand, 0.0, 0.0)
-		rot[f"{side}UpperLeg"] = (p["hip"] + p["lean_lower"], -s * p["stance"] - p["roll_lower"], 0.0)
-		rot[f"{side}LowerLeg"] = (-p["knee"], 0.0, 0.0)
+		hip, knee = p["leg" + side[0]] or (p["hip"], p["knee"])
+		legs[side] = (hip, knee)
+		rot[f"{side}UpperLeg"] = (hip + pelvis, -s * p["stance"] - p["roll_lower"], 0.0)
+		rot[f"{side}LowerLeg"] = (-knee, 0.0, 0.0)
 		# The foot undoes the leg so it stays flat on the ground.
-		rot[f"{side}Foot"] = (p["knee"] - p["hip"], s * p["stance"] + p["roll_lower"], 0.0)
+		rot[f"{side}Foot"] = (p["foot_flat"] * (knee - hip) + p["foot_extra"], s * p["stance"] + p["roll_lower"], 0.0)
 
-	hip, knee = math.radians(p["hip"]), math.radians(p["knee"])
-	reach = LEG_LENGTH * (math.cos(hip) + math.cos(hip - knee))
-	drop = reach - 2 * LEG_LENGTH  # <= 0: the body sinks as the knees bend
-	forward = -LEG_LENGTH * (math.sin(hip) + math.sin(hip - knee))  # keeps the feet under the hips
+	# Planting: the longer (more extended) leg holds the body up; the other
+	# foot hovers (a running stride's swinging leg).
+	best = None
+	for hip_deg, knee_deg in legs.values():
+		hip, knee = math.radians(hip_deg), math.radians(knee_deg)
+		reach = LEG_LENGTH * (math.cos(hip) + math.cos(hip - knee))
+		forward = -LEG_LENGTH * (math.sin(hip) + math.sin(hip - knee))  # keeps the foot under the hips
+		if best is None or reach > best[0]:
+			best = (reach, forward)
+	drop = best[0] - 2 * LEG_LENGTH  # <= 0: the body sinks as the knees bend
 	if p["plant"]:
-		root = Vector((0.0, forward, drop + p["height"]))
+		body = Vector((p["sway"], best[1], drop + p["height"]))
 	else:
-		root = Vector((0.0, 0.0, p["height"]))
-	loc = {"HumanoidRootPart": root, "LowerTorso": Vector((p["sway"], 0.0, 0.0))}
-	return rot, loc
+		body = Vector((p["sway"], p["fwd"], p["height"]))
+	return rot, {"LowerTorso": body}
 
 
 # ---------------------------------------------------------------------------
@@ -236,6 +257,12 @@ def action_fcurves(action):
 
 
 def assign_action(rig, action):
+	"""Plays `action` on the rig. The pose is reset to rest FIRST: a bone the
+	action does not key would otherwise keep whatever pose the previous action
+	left on it (a flinch that doesn't key the hips would inherit a fall's
+	height), and that stale pose would be baked into the FBX."""
+	if action is not None:
+		reset_pose(rig)
 	data = rig.animation_data or rig.animation_data_create()
 	data.action = action
 	if action is not None and getattr(data, "action_slot", None) is None and hasattr(action, "slots") and action.slots:
@@ -250,14 +277,23 @@ def reset_pose(rig):
 		pose_bone.scale = Vector((1, 1, 1))
 
 
-def author_action(rig, name, keys, loop=False, boss="", description=""):
+def author_action(rig, name, keys, loop=False, boss="", description="", markers=(), ends_in_idle=False, holds_idle_stance=False):
 	"""Creates the action `name` from a list of keys.
 
 	keys = [(frame, pose parameters), ...] or [(frame, parameters, 'LINEAR')].
 	A bone gets keys only if it leaves its rest pose at some point (no
 	needless channels), and only LOCATION_BONES get location keys. The
 	optional third item sets the interpolation OUT of that key.
+	Every bone that moves is keyed. Do not try to key only a few bones: the FBX
+	exporter would still write rest-pose tracks for the rest, which override
+	a lower-priority animation in Roblox (see the HitReact note in author_brute.py).
+	markers = [(frame, "Impact"), ...] named markers (pose markers) saved with
+	          the action: where the damage / key moment is.
+	ends_in_idle = the last pose is the idle stance (checked by the validator).
+	holds_idle_stance = some bones are keyed only to HOLD the idle stance (so the
+	          validator doesn't warn that they never change).
 	"""
+	allowed = KEYED_BONES
 	solved = []
 	for entry in keys:
 		frame, params = entry[0], entry[1]
@@ -267,8 +303,8 @@ def author_action(rig, name, keys, loop=False, boss="", description=""):
 		locs = {b: _local_location(rig, b, loc[b]) for b in LOCATION_BONES}
 		solved.append((frame, quats, locs, interp))
 
-	rotating = [b for b in BONE_NAMES if any(abs(q[b].angle) > math.radians(0.3) for _, q, _, _ in solved)]
-	moving = [b for b in LOCATION_BONES if any(l[b].length > 0.001 for _, _, l, _ in solved)]
+	rotating = [b for b in allowed if any(abs(q[b].angle) > math.radians(0.3) for _, q, _, _ in solved)]
+	moving = [b for b in LOCATION_BONES if b in allowed and any(l[b].length > 0.001 for _, _, l, _ in solved)]
 
 	action = bpy.data.actions.new(name)
 	action.use_fake_user = True
@@ -297,9 +333,14 @@ def author_action(rig, name, keys, loop=False, boss="", description=""):
 	action.use_frame_range = True
 	action.frame_start, action.frame_end = float(min(frames)), float(max(frames))
 	action["Loop"] = bool(loop)
+	action["EndsInIdle"] = bool(ends_in_idle)
+	action["HoldsIdleStance"] = bool(holds_idle_stance)
 	action["Boss"] = boss
 	action["FPS"] = FPS
 	action["Notes"] = description
+	for frame, marker_name in markers:
+		marker = action.pose_markers.new(marker_name)
+		marker.frame = int(frame)
 	reset_pose(rig)
 	assign_action(rig, None)
 	return action

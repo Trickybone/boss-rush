@@ -95,14 +95,30 @@ def main():
 		)
 		frames = last - first + 1
 		print(f"EXPORTED {path} frames={frames} loop={looping}")
-		exported.append((path, frames, sample_joints(rig, action, first, last)))
+		# Where the key moments are (seconds after the animation starts), for
+		# adding Studio markers by hand and for lining up the server's timing.
+		with open(os.path.join(options["out"], f"{action.name}.markers.json"), "w") as handle:
+			json.dump(
+				{
+					"action": action.name, "fps": r15_rig.FPS, "frames": frames, "loop": looping,
+					"markers": [
+						{"name": m.name, "frame": m.frame, "seconds": round((m.frame - first) / r15_rig.FPS, 4)}
+						for m in sorted(action.pose_markers, key=lambda m: m.frame)
+					],
+				},
+				handle, indent="	",
+			)
+		# The exporter always writes a (constant) track for the root bone; Roblox
+		# has no joint for it and ignores it.
+		animated = sorted({c.data_path.split('"')[1] for c in r15_rig.action_fcurves(action) if c.data_path.startswith('pose.bones[')} | {"HumanoidRootPart"})
+		exported.append((path, frames, {"samples": sample_joints(rig, action, first, last), "animated": animated}))
 	r15_rig.assign_action(rig, None)
 
 	verifier = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify_fbx.py")
-	for path, frames, samples in exported:
+	for path, frames, expected in exported:
 		samples_file = os.path.join(tempfile.gettempdir(), "boss_rush_fbx_samples.json")
 		with open(samples_file, "w") as handle:
-			json.dump(samples, handle)
+			json.dump(expected, handle)
 		result = subprocess.run(
 			[bpy.app.binary_path, "-b", "--factory-startup", "--python", verifier, "--", path, str(frames), samples_file, str(options["scale"])],
 			capture_output=True, text=True,

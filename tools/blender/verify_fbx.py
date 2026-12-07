@@ -4,7 +4,9 @@ export_actions.py (you can also run it by hand):
   blender -b --factory-startup --python tools/blender/verify_fbx.py -- file.fbx <frames> <samples.json> <scale>
 
 Checks: exactly one armature with exactly the R15 bone names (no extra bones,
-no mesh); the animation has the expected number of frames; and, end to end,
+no mesh); only the bones the source animates have tracks (no extra rest-pose
+tracks that would override a lower-priority animation); the animation has the
+expected number of frames; and, end to end,
 that the JOINT POSITIONS at several frames match the source animation (this
 catches wrong axes, wrong scale, missing or shifted frames). Prints
 VERIFY_OK / VERIFY_FAIL.
@@ -29,7 +31,8 @@ def main():
 	name = os.path.basename(path)
 	problems = []
 	with open(samples_file) as handle:
-		samples = json.load(handle)
+		expected = json.load(handle)
+	samples, animated = expected["samples"], set(expected["animated"])
 
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	bpy.ops.import_scene.fbx(filepath=path, automatic_bone_orientation=False)
@@ -51,6 +54,16 @@ def main():
 		if action is None:
 			problems.append("no animation in the file")
 		else:
+			curves = []
+			for layer in getattr(action, "layers", []):
+				for strip in layer.strips:
+					for channelbag in strip.channelbags:
+						curves.extend(channelbag.fcurves)
+			if not curves and hasattr(action, "fcurves"):
+				curves = list(action.fcurves)
+			tracks = {c.data_path.split('"')[1] for c in curves if c.data_path.startswith("pose.bones[")}
+			if tracks != animated:
+				problems.append(f"animated bones differ: extra tracks {sorted(tracks - animated)}, missing tracks {sorted(animated - tracks)}")
 			start = action.frame_range[0]
 			frames = int(round(action.frame_range[1] - action.frame_range[0])) + 1
 			if frames != expected_frames:
@@ -70,7 +83,7 @@ def main():
 	if problems:
 		print(f"VERIFY_FAIL {name}: " + "; ".join(problems))
 	else:
-		print(f"VERIFY_OK {name}: 16 R15 bones, {expected_frames} frames, {len(samples)} sampled frames match the source (worst joint error {worst:.4f} studs)")
+		print(f"VERIFY_OK {name}: 16 R15 bones, {expected_frames} frames, {len(animated)} animated bones, {len(samples)} sampled frames match the source (worst joint error {worst:.4f} studs)")
 	sys.stdout.flush()
 	os._exit(0)
 
