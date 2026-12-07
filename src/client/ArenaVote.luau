@@ -7,9 +7,12 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GuiService = game:GetService("GuiService")
+local TweenService = game:GetService("TweenService")
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Responsive = require(script.Parent.Responsive)
+local Theme = require(script.Parent.UI.Theme)
+local Components = require(script.Parent.UI.Components)
 local VoteFolder = ReplicatedStorage:WaitForChild("ArenaVote")
 
 local player = Players.LocalPlayer
@@ -18,25 +21,6 @@ local ArenaVote = {}
 
 local CARD_WIDTH = 170
 local CARD_HEIGHT = 130
-local PICKED = Color3.fromRGB(255, 200, 60)
-
-local function corner(parent: Instance, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = parent
-end
-
-local function label(props: { [string]: any }): TextLabel
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 1
-	l.Font = Enum.Font.GothamBold
-	l.TextColor3 = Color3.new(1, 1, 1)
-	l.TextSize = 16
-	for key, value in props do
-		(l :: any)[key] = value
-	end
-	return l
-end
 
 -- The arenas' vote values, in the server's order.
 local function arenaValues(): { IntValue }
@@ -56,19 +40,16 @@ local function makeCard(value: IntValue, parent: Instance): TextButton
 	local card = Instance.new("TextButton")
 	card.Name = value.Name
 	card.Size = UDim2.new(0, CARD_WIDTH, 0, CARD_HEIGHT)
-	card.BackgroundColor3 = Color3.fromRGB(40, 40, 52)
-	card.AutoButtonColor = true
+	card.AutoButtonColor = false
 	card.Text = ""
-	corner(card, 8)
+	Theme.register(card, "BackgroundColor3", "Raised")
+	Components.corner(card, Theme.Radius.Button)
+	Components.stroke(card) -- plain outline; the gold one below marks your pick
 	card.Parent = parent
 
-	local stroke = Instance.new("UIStroke")
+	local stroke = Components.stroke(card, "Gold", 3)
 	stroke.Name = "Picked"
-	stroke.Color = PICKED
-	stroke.Thickness = 3
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Enabled = false
-	stroke.Parent = card
 
 	local image = value:GetAttribute("Image")
 	if typeof(image) == "string" and image ~= "" then
@@ -78,29 +59,49 @@ local function makeCard(value: IntValue, parent: Instance): TextButton
 		picture.BackgroundTransparency = 1
 		picture.ScaleType = Enum.ScaleType.Crop
 		picture.Image = image
-		corner(picture, 6)
+		Components.corner(picture, 6)
 		picture.Parent = card
 	end
 
-	label({
-		Name = "ArenaName",
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 6, 1, -24),
-		Size = UDim2.new(1, -12, 0, 24),
-		TextScaled = true,
-		Text = value:GetAttribute("DisplayName") or value.Name,
-		Parent = card,
-	})
-	label({
-		Name = "Votes",
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 6, 1, -4),
-		Size = UDim2.new(1, -12, 0, 20),
-		Font = Enum.Font.Gotham,
-		TextSize = 14,
-		TextColor3 = Color3.fromRGB(200, 200, 210),
-		Parent = card,
-	})
+	local arenaName = Components.textAt(
+		card,
+		value:GetAttribute("DisplayName") or value.Name,
+		"label",
+		"Text",
+		UDim2.new(0, 6, 1, -50),
+		UDim2.new(1, -12, 0, 24)
+	)
+	arenaName.Name = "ArenaName"
+	arenaName.TextXAlignment = Enum.TextXAlignment.Center
+	local votes = Components.textAt(
+		card,
+		"",
+		"body",
+		"Muted",
+		UDim2.new(0, 6, 1, -26),
+		UDim2.new(1, -12, 0, 20)
+	)
+	votes.Name = "Votes"
+	votes.TextXAlignment = Enum.TextXAlignment.Center
+
+	-- A little pop on hover and press, like the lobby tiles.
+	local scale = Instance.new("UIScale")
+	scale.Parent = card
+	local function grow(to: number)
+		TweenService:Create(scale, TweenInfo.new(Theme.Motion.Press), { Scale = to }):Play()
+	end
+	card.MouseEnter:Connect(function()
+		grow(1.04)
+	end)
+	card.MouseLeave:Connect(function()
+		grow(1)
+	end)
+	card.MouseButton1Down:Connect(function()
+		grow(0.96)
+	end)
+	card.MouseButton1Up:Connect(function()
+		grow(1.04)
+	end)
 
 	card.Activated:Connect(function()
 		Remotes.VoteArena:FireServer(value.Name)
@@ -109,21 +110,19 @@ local function makeCard(value: IntValue, parent: Instance): TextButton
 end
 
 function ArenaVote.start()
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "ArenaVote"
-	gui.ResetOnSpawn = false
+	local gui = Components.screenGui("ArenaVote", "Overlay")
 	gui.Enabled = false
-	gui.Parent = player:WaitForChild("PlayerGui")
 
 	local panel = Instance.new("Frame")
 	panel.AnchorPoint = Vector2.new(0.5, 1)
 	panel.Position = UDim2.new(0.5, 0, 1, -90)
 	panel.Size = UDim2.new(0, 0, 0, CARD_HEIGHT + 50)
 	panel.AutomaticSize = Enum.AutomaticSize.X
-	panel.BackgroundColor3 = Color3.new(0, 0, 0)
-	panel.BackgroundTransparency = 0.35
+	panel.BackgroundTransparency = 0.08
 	panel.Active = true -- taps between the cards don't fire your weapon
-	corner(panel, 10)
+	Theme.register(panel, "BackgroundColor3", "Panel")
+	Components.corner(panel, Theme.Radius.Panel)
+	Components.stroke(panel)
 	panel.Parent = gui
 
 	-- Shrinks the whole vote screen (never grows it) when it wouldn't fit:
@@ -146,12 +145,8 @@ function ArenaVote.start()
 	padding.PaddingRight = UDim.new(0, 10)
 	padding.Parent = panel
 
-	local title = label({
-		Position = UDim2.new(0, 0, 0, 6),
-		Size = UDim2.new(1, 0, 0, 30),
-		TextSize = 20,
-		Parent = panel,
-	})
+	local title = Components.textAt(panel, "", "label", "Gold", UDim2.new(0, 0, 0, 6), UDim2.new(1, 0, 0, 30))
+	title.TextXAlignment = Enum.TextXAlignment.Center
 
 	local row = Instance.new("Frame")
 	row.Position = UDim2.new(0, 0, 0, 40)
