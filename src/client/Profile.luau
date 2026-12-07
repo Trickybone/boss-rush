@@ -21,33 +21,12 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Responsive = require(script.Parent.Responsive)
 local HowToPlay = require(script.Parent.HowToPlay)
 local MenuActions = require(script.Parent.MenuActions)
+local Theme = require(script.Parent.UI.Theme)
+local Components = require(script.Parent.UI.Components)
 
 local player = Players.LocalPlayer
 
 local Profile = {}
-
-local GOLD = Color3.fromRGB(255, 200, 60)
-local GREY = Color3.fromRGB(150, 150, 160)
-
-local function corner(parent: Instance, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = parent
-end
-
-local function text(props: { [string]: any }): TextLabel
-	local label = Instance.new("TextLabel")
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.Gotham
-	label.TextColor3 = Color3.new(1, 1, 1)
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.TextSize = 14
-	label.TextWrapped = true
-	for key, value in props do
-		(label :: any)[key] = value
-	end
-	return label
-end
 
 local function decode(attribute: string): { [string]: any }
 	local ok, value = pcall(HttpService.JSONDecode, HttpService, player:GetAttribute(attribute) or "{}")
@@ -110,23 +89,17 @@ local function buildNotes(gui: ScreenGui)
 	local count = 0
 	Remotes:WaitForChild("ProgressNotice").OnClientEvent:Connect(function(message: string)
 		count += 1
-		local note = text({
-			LayoutOrder = count,
-			Size = UDim2.new(1, 0, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			BackgroundTransparency = 0.15,
-			BackgroundColor3 = Color3.fromRGB(25, 25, 32),
-			Font = Enum.Font.GothamBold,
-			TextColor3 = GOLD,
-			Text = message,
-		})
-		corner(note, 8)
-		local padding = Instance.new("UIPadding")
-		padding.PaddingLeft = UDim.new(0, 10)
-		padding.PaddingRight = UDim.new(0, 10)
-		padding.PaddingTop = UDim.new(0, 6)
-		padding.PaddingBottom = UDim.new(0, 6)
-		padding.Parent = note
+		local note = Instance.new("Frame")
+		note.LayoutOrder = count
+		note.Size = UDim2.new(1, 0, 0, 0)
+		note.AutomaticSize = Enum.AutomaticSize.Y
+		note.BackgroundTransparency = 0.05
+		Theme.register(note, "BackgroundColor3", "Panel")
+		Components.corner(note, Theme.Radius.Button)
+		Components.stroke(note, "Gold")
+		Components.padding(note, Theme.Spacing.sm, Theme.Spacing.md)
+		local text = Components.label(note, message, "label", "Gold")
+		text.TextXAlignment = Enum.TextXAlignment.Right
 		note.Parent = holder
 		task.delay(5, function()
 			note:Destroy()
@@ -135,10 +108,7 @@ local function buildNotes(gui: ScreenGui)
 end
 
 function Profile.start()
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "Profile"
-	gui.ResetOnSpawn = false
-	gui.Parent = player:WaitForChild("PlayerGui")
+	local gui = Components.screenGui("Profile", "Menu")
 
 	buildNotes(gui)
 
@@ -146,54 +116,14 @@ function Profile.start()
 	local openButton = HowToPlay.sideButton(gui, "★", -188, 3)
 	openButton.Visible = false -- the Profile tile (MenuTiles) opens this screen now
 
-	local panel = Instance.new("Frame")
-	panel.AnchorPoint = Vector2.new(0.5, 0.5)
-	panel.Position = UDim2.new(0.5, 0, 0.5, 0)
-	panel.Size = UDim2.new(0.9, 0, 0.9, 0)
-	panel.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
-	panel.Active = true -- taps on the panel don't fire your weapon
-	panel.Visible = false
-	corner(panel, 12)
-	panel.Parent = gui
-
-	local sizeLimit = Instance.new("UISizeConstraint")
-	sizeLimit.MaxSize = Vector2.new(540, 520)
-	sizeLimit.Parent = panel
-
-	text({
-		Position = UDim2.new(0, 20, 0, 12),
-		Size = UDim2.new(0.6, 0, 0, 30),
-		Font = Enum.Font.GothamBold,
-		TextSize = 22,
-		Text = "Profile",
-	}).Parent = panel
-
-	local closeButton = Instance.new("TextButton")
-	local closeSize = Responsive.tapSize(34)
-	closeButton.Position = UDim2.new(1, -14 - closeSize, 0, 12)
-	closeButton.Size = UDim2.new(0, closeSize, 0, closeSize)
-	closeButton.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
-	closeButton.Font = Enum.Font.GothamBold
-	closeButton.TextColor3 = Color3.new(1, 1, 1)
-	closeButton.TextSize = 18
-	closeButton.Text = "X"
-	corner(closeButton, 8)
-	closeButton.Parent = panel
-
-	local list = Instance.new("ScrollingFrame")
-	list.Position = UDim2.new(0, 12, 0, 56)
-	list.Size = UDim2.new(1, -24, 1, -68)
-	list.BackgroundTransparency = 1
-	list.BorderSizePixel = 0
-	list.ScrollBarThickness = 6
-	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	list.CanvasSize = UDim2.new()
-	list.Parent = panel
-
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 6)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = list
+	local profilePanel = Components.panel(gui, {
+		name = "ProfilePanel",
+		title = "Profile",
+		size = UDim2.new(0.9, 0, 0.9, 0),
+		maxSize = Vector2.new(540, 520),
+	})
+	local panel = profilePanel.frame
+	local list = Components.scrollList(profilePanel.content, Theme.Spacing.sm)
 
 	local order = 0
 	local function add(instance: GuiObject)
@@ -202,47 +132,37 @@ function Profile.start()
 		instance.Parent = list
 	end
 
-	local function line(message: string, props: { [string]: any }?)
-		local label = text({
-			Size = UDim2.new(1, -10, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			Text = message,
-		})
-		for key, value in props or {} do
-			(label :: any)[key] = value
-		end
+	-- A text line. `style` is a Components text style, `token` a colour token.
+	local function line(message: string, style: string?, token: string?): TextLabel
+		local label = Components.label(list, message, style or "body", token)
 		add(label)
+		return label
 	end
 
 	local function heading(title: string)
-		line(title, { Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = GOLD })
+		line(title, "label", "Gold")
 	end
 
 	-- A row with text on the left and a button on the right.
 	local function buttonRow(left: string, buttonText: string, enabled: boolean, onClick: () -> ())
-		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, -10, 0, Responsive.tapSize(32))
-		row.BackgroundColor3 = Color3.fromRGB(38, 38, 48)
-		corner(row, 6)
-		text({
-			Position = UDim2.new(0, 10, 0, 0),
-			Size = UDim2.new(1, -120, 1, 0),
-			Text = left,
-			TextSize = 13,
-			TextColor3 = if enabled then Color3.new(1, 1, 1) else GREY,
-		}).Parent = row
-		local button = Instance.new("TextButton")
+		local row = Components.card(list, Responsive.tapSize(36))
+		local label = Components.textAt(
+			row,
+			left,
+			"body",
+			if enabled then "Text" else "Muted",
+			UDim2.new(0, 10, 0, 0),
+			UDim2.new(1, -124, 1, 0)
+		)
+		label.TextYAlignment = Enum.TextYAlignment.Center
+		local button = Components.button(row, buttonText, {
+			size = UDim2.new(0, 100, 1, -8),
+			style = "body",
+		})
+		button.Font = Theme.Font.Label
 		button.AnchorPoint = Vector2.new(1, 0.5)
 		button.Position = UDim2.new(1, -6, 0.5, 0)
-		button.Size = UDim2.new(0, 100, 1, -6)
-		button.BackgroundColor3 = if enabled then Color3.fromRGB(60, 90, 160) else Color3.fromRGB(55, 55, 62)
-		button.AutoButtonColor = enabled
-		button.Font = Enum.Font.GothamBold
-		button.TextSize = 13
-		button.TextColor3 = Color3.new(1, 1, 1)
-		button.Text = buttonText
-		corner(button, 6)
-		button.Parent = row
+		Components.setButtonState(button, if enabled then "equip" else "locked")
 		if enabled then
 			button.Activated:Connect(onClick)
 		end
@@ -266,17 +186,22 @@ function Profile.start()
 
 		-- Level and daily streak.
 		local title = player:GetAttribute("Title") or ""
-		line(
-			`Level {level}` .. (if needed > 0 then `  ·  {into} / {needed} EXP to level {level + 1}` else "  ·  max level"),
-			{ Font = Enum.Font.GothamBold, TextSize = 18 }
+		line(`Level {level}`, "heading", "Gold")
+		local bar = Components.progressBar(list, 26, "Info")
+		add(bar.frame)
+		bar.set(
+			if needed > 0 then into / needed else 1,
+			if needed > 0 then `{into} / {needed} EXP to level {level + 1}` else "Max level",
+			true
 		)
-		line(if title ~= "" then `Title: {title}` else "Title: none (pick one below)", { TextColor3 = GREY })
+		line(if title ~= "" then `Title: {title}` else "Title: none (pick one below)", "body", "Muted")
 		local streak = progress.DailyStreak
 		line(
 			if streak > 0
 				then `Daily login streak: {streak} day{if streak == 1 then "" else "s"}. Come back tomorrow for more points!`
 				else "Daily login reward: play once a day for bonus points.",
-			{ TextColor3 = GREY, TextSize = 13 }
+			"small",
+			"Muted"
 		)
 
 		-- (Skills still grow and apply on the server; the Profile just
@@ -321,7 +246,6 @@ function Profile.start()
 		refresh()
 	end
 	openButton.Activated:Connect(toggle)
-	closeButton.Activated:Connect(toggle)
 	-- The lobby tiles and pads open it (Daily too: the daily streak is
 	-- shown in this screen; the reward itself is paid by the server).
 	local function show()
