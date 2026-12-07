@@ -8,13 +8,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Responsive = require(script.Parent.Responsive)
+local Theme = require(script.Parent.UI.Theme)
+local Components = require(script.Parent.UI.Components)
 
 local player = Players.LocalPlayer
 
 local RoundStatsScreen = {}
 
-local GOLD = Color3.fromRGB(255, 205, 70)
-local BOSS_COLOR = Color3.fromRGB(255, 110, 110)
 local SHOW_TIME = 9 -- seconds
 
 -- Columns: header text, row field, share of the width.
@@ -27,14 +27,14 @@ local COLUMNS = {
 	{ "Points", "Points", 0.16 },
 }
 
-local function cell(parent: Instance, text: string, x: number, width: number, color: Color3, font: Enum.Font)
+local function cell(parent: Instance, text: string, x: number, width: number, colorToken: string, font: Enum.Font)
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
 	l.Position = UDim2.new(x, 4, 0, 0)
 	l.Size = UDim2.new(width, -8, 1, 0)
 	l.Font = font
 	l.TextScaled = true
-	l.TextColor3 = color
+	Theme.register(l, "TextColor3", colorToken)
 	l.Text = text
 	l.TextXAlignment = if x == 0 then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
 	l.TextTruncate = Enum.TextTruncate.AtEnd
@@ -45,16 +45,17 @@ local function cell(parent: Instance, text: string, x: number, width: number, co
 	l.Parent = parent
 end
 
-local function row(parent: Instance, order: number, height: number, values: { string }, color: Color3, font: Enum.Font, background: number?)
+local function row(parent: Instance, order: number, height: number, values: { string }, colorToken: string, font: Enum.Font, background: number?)
 	local frame = Instance.new("Frame")
 	frame.LayoutOrder = order
 	frame.Size = UDim2.new(1, 0, 0, height)
-	frame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	Theme.register(frame, "BackgroundColor3", "Line") -- the highlight behind your own row
 	frame.BackgroundTransparency = background or 1
+	Components.corner(frame, 6)
 	frame.BorderSizePixel = 0
 	local x = 0
 	for i, column in COLUMNS do
-		cell(frame, values[i], x, column[3], color, font)
+		cell(frame, values[i], x, column[3], colorToken, font)
 		x += column[3]
 	end
 	frame.Parent = parent
@@ -62,23 +63,15 @@ local function row(parent: Instance, order: number, height: number, values: { st
 end
 
 function RoundStatsScreen.start()
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "RoundStats"
-	gui.ResetOnSpawn = false
-	gui.Parent = player:WaitForChild("PlayerGui")
+	local gui = Components.screenGui("RoundStats", "Overlay")
 
 	local panel = Instance.new("Frame")
-	panel.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
-	panel.BackgroundTransparency = 0.1
+	panel.BackgroundTransparency = 0.05
 	panel.Visible = false
+	Theme.register(panel, "BackgroundColor3", "Panel")
+	Components.corner(panel, Theme.Radius.Panel)
+	Components.stroke(panel, "Gold", 2)
 	panel.Parent = gui
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 12)
-	c.Parent = panel
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = GOLD
-	stroke.Thickness = 2
-	stroke.Parent = panel
 
 	local list = Instance.new("ScrollingFrame")
 	list.BackgroundTransparency = 1
@@ -88,6 +81,7 @@ function RoundStatsScreen.start()
 	list.CanvasSize = UDim2.new()
 	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	list.ScrollBarThickness = 4
+	Theme.register(list, "ScrollBarImageColor3", "Line")
 	list.Parent = panel
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
@@ -124,7 +118,7 @@ function RoundStatsScreen.start()
 		for i, column in COLUMNS do
 			headers[i] = column[1]
 		end
-		row(list, 0, rowHeight, headers, GOLD, Enum.Font.GothamBlack)
+		row(list, 0, rowHeight, headers, "Gold", Theme.Font.Heading)
 		for i, data in rows do
 			local name = tostring(data.Name)
 			if data.MVP then
@@ -132,7 +126,7 @@ function RoundStatsScreen.start()
 			elseif data.IsBoss then
 				name = `{name} (boss)`
 			end
-			local color = if data.MVP then GOLD elseif data.IsBoss then BOSS_COLOR else Color3.new(1, 1, 1)
+			local color = if data.MVP then "Gold" elseif data.IsBoss then "Danger" else "Text"
 			local isMe = data.UserId == player.UserId
 			row(list, i, rowHeight, {
 				name,
@@ -141,7 +135,7 @@ function RoundStatsScreen.start()
 				tostring(data.Healing),
 				tostring(data.Kills),
 				`+{data.Points}`,
-			}, color, if isMe then Enum.Font.GothamBlack else Enum.Font.GothamBold, if isMe then 0.9 else 1)
+			}, color, if isMe then Theme.Font.Heading else Theme.Font.Label, if isMe then 0.6 else 1)
 		end
 		panel.Visible = true
 		-- Stays up a little into the intermission, so there's time to read it.

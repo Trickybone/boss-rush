@@ -10,20 +10,19 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Rules = require(Shared.Rules)
 local Responsive = require(script.Parent.Responsive)
+local Theme = require(script.Parent.UI.Theme)
+local Components = require(script.Parent.UI.Components)
 
 local player = Players.LocalPlayer
 
 local DamageMeter = {}
 
-local BOSS_COLOR = Color3.fromRGB(255, 110, 110)
-local FIGHTER_COLOR = Color3.fromRGB(150, 200, 255)
-
 local function label(parent: Instance, props: { [string]: any }): TextLabel
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
-	l.Font = Enum.Font.GothamBold
-	l.TextColor3 = Color3.new(1, 1, 1)
-	l.TextSize = 14
+	l.Font = Theme.Font.Label
+	Theme.register(l, "TextColor3", "Text")
+	l.TextSize = Theme.TextSize.Body
 	l.TextXAlignment = Enum.TextXAlignment.Left
 	l.TextTruncate = Enum.TextTruncate.AtEnd
 	for key, value in props do
@@ -34,20 +33,16 @@ local function label(parent: Instance, props: { [string]: any }): TextLabel
 end
 
 function DamageMeter.start()
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "DamageMeter"
-	gui.ResetOnSpawn = false
-	gui.Parent = player:WaitForChild("PlayerGui")
+	local gui = Components.screenGui("DamageMeter", "HUD")
 
 	local panel = Instance.new("Frame")
-	panel.BackgroundColor3 = Color3.new(0, 0, 0)
-	panel.BackgroundTransparency = 0.45
+	panel.BackgroundTransparency = 0.12
 	panel.AutomaticSize = Enum.AutomaticSize.Y
 	panel.Visible = false
+	Theme.register(panel, "BackgroundColor3", "Panel")
+	Components.corner(panel, Theme.Radius.Button)
+	Components.stroke(panel)
 	panel.Parent = gui
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 8)
-	c.Parent = panel
 	local padding = Instance.new("UIPadding")
 	padding.PaddingTop = UDim.new(0, 6)
 	padding.PaddingBottom = UDim.new(0, 6)
@@ -59,11 +54,11 @@ function DamageMeter.start()
 	layout.Padding = UDim.new(0, 2)
 	layout.Parent = panel
 
-	local title = label(panel, { Text = "DAMAGE", TextSize = 13, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 0 })
-	title.TextColor3 = Color3.fromRGB(255, 220, 120)
+	local title = label(panel, { Text = "DAMAGE", TextSize = Theme.TextSize.Small, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 0 })
+	Theme.register(title, "TextColor3", "Gold")
 
-	local boost = label(panel, { Text = "", TextSize = 13, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 100 })
-	boost.TextColor3 = Color3.fromRGB(255, 150, 80)
+	local boost = label(panel, { Text = "", TextSize = Theme.TextSize.Small, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 100 })
+	Theme.register(boost, "TextColor3", "Gold")
 
 	local rows: { TextLabel } = {}
 	local maxRows = Config.Rounds.DamageMeterRows
@@ -127,8 +122,8 @@ function DamageMeter.start()
 				local isMe = who == player
 				local name = if who then who.DisplayName else "?"
 				row.Text = `{i}. {name}{if isBoss then " (boss)" else ""}   {entry.damage}`
-				row.TextColor3 = if isBoss then BOSS_COLOR else FIGHTER_COLOR
-				row.Font = if isMe then Enum.Font.GothamBlack else Enum.Font.GothamBold
+				Theme.register(row, "TextColor3", if isBoss then "TeamBoss" else "TeamFighters")
+				row.Font = if isMe then Theme.Font.Heading else Theme.Font.Label
 				row.Visible = true
 			else
 				row.Visible = false
