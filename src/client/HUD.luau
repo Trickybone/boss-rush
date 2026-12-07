@@ -7,6 +7,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Responsive = require(script.Parent.Responsive)
+local Theme = require(script.Parent.UI.Theme)
+local Components = require(script.Parent.UI.Components)
 
 local player = Players.LocalPlayer
 
@@ -14,24 +16,6 @@ local HUD = {}
 
 -- Caps the status bar's width; it's wider while it also shows the arena.
 local statusLimit: UISizeConstraint
-
-local function corner(parent: Instance, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = parent
-end
-
-local function label(props: { [string]: any }): TextLabel
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 1
-	l.Font = Enum.Font.GothamBold
-	l.TextColor3 = Color3.new(1, 1, 1)
-	l.TextSize = 20
-	for key, value in props do
-		(l :: any)[key] = value
-	end
-	return l
-end
 
 local function formatTime(seconds: number): string
 	return string.format("%d:%02d", seconds // 60, seconds % 60)
@@ -84,41 +68,27 @@ end
 -- below the boss ability buttons and the arena vote (which end 90 points
 -- from the bottom). The server sets the attributes (see PlayerData.luau).
 local function buildLevelBar(gui: ScreenGui)
-	local bar = Instance.new("Frame")
+	local view = Components.progressBar(gui, 16, "Info")
+	local bar = view.frame
 	bar.Name = "LevelBar"
 	bar.AnchorPoint = Vector2.new(0.5, 1)
 	bar.Position = UDim2.new(0.5, 0, 1, -72)
-	bar.Size = UDim2.new(0, 240, 0, 15)
-	bar.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
-	bar.BackgroundTransparency = 0.2
-	corner(bar, 6)
-	bar.Parent = gui
-
-	local fill = Instance.new("Frame")
-	fill.Size = UDim2.new(0, 0, 1, 0)
-	fill.BackgroundColor3 = Color3.fromRGB(90, 170, 255)
-	fill.BorderSizePixel = 0
-	corner(fill, 6)
-	fill.Parent = bar
-
-	local text = label({ Size = UDim2.new(1, 0, 1, 0), TextSize = 12, ZIndex = 2, TextStrokeTransparency = 0.5 })
-	text.Parent = bar
+	bar.Size = UDim2.new(0, 240, 0, 16)
+	view.label.TextSize = Theme.TextSize.Small
+	view.label.Font = Theme.Font.Label
 
 	local function update()
 		if player:GetAttribute("Level") == nil then
-			fill.Size = UDim2.new(0, 0, 1, 0)
-			text.Text = "Loading..." -- the server hasn't sent your data yet
+			view.set(0, "Loading...", true) -- the server hasn't sent your data yet
 			return
 		end
 		local level = player:GetAttribute("Level") or 1
 		local into = player:GetAttribute("LevelExp") or 0
 		local needed = player:GetAttribute("LevelExpNeeded") or 0
 		if needed > 0 then
-			fill.Size = UDim2.new(math.clamp(into / needed, 0, 1), 0, 1, 0)
-			text.Text = `Level {level}  ·  {into} / {needed} EXP`
+			view.set(into / needed, `Level {level}  ·  {into} / {needed} EXP`)
 		else
-			fill.Size = UDim2.new(1, 0, 1, 0)
-			text.Text = `Level {level}  ·  MAX`
+			view.set(1, `Level {level}  ·  MAX`)
 		end
 	end
 	for _, name in { "Level", "LevelExp", "LevelExpNeeded" } do
@@ -128,25 +98,23 @@ local function buildLevelBar(gui: ScreenGui)
 end
 
 function HUD.start()
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "RoundHUD"
-	gui.ResetOnSpawn = false
-	gui.Parent = player:WaitForChild("PlayerGui")
+	local gui = Components.screenGui("RoundHUD", "HUD")
 
-	local status = label({
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 8),
-		-- Capped by statusLimit: the same size as before on computers. On
-		-- small phones it gets narrower, keeping 70 points free on each side
-		-- so it doesn't reach the round buttons on the left edge.
-		Size = UDim2.new(1, -140, 0, 36),
-		BackgroundColor3 = Color3.new(0, 0, 0),
-		BackgroundTransparency = 0.35,
-		Text = "",
-		TextScaled = true, -- shrinks long text on narrow screens
-	})
-	corner(status, 8)
-	status.Parent = gui
+	-- The round status pill at the top.
+	local status = Components.label(gui, "", "label", "Text")
+	status.AutomaticSize = Enum.AutomaticSize.None
+	status.AnchorPoint = Vector2.new(0.5, 0)
+	status.Position = UDim2.new(0.5, 0, 0, 8)
+	-- Capped by statusLimit: the same size as before on computers. On
+	-- small phones it gets narrower, keeping 70 points free on each side
+	-- so it doesn't reach the round buttons on the left edge.
+	status.Size = UDim2.new(1, -140, 0, 36)
+	status.BackgroundTransparency = 0.1
+	status.TextXAlignment = Enum.TextXAlignment.Center
+	status.TextScaled = true -- shrinks long text on narrow screens
+	Theme.register(status, "BackgroundColor3", "Panel")
+	Components.corner(status, Theme.Radius.Button)
+	Components.stroke(status)
 
 	statusLimit = Instance.new("UISizeConstraint")
 	statusLimit.MaxSize = Vector2.new(460, 36)
@@ -157,37 +125,44 @@ function HUD.start()
 	statusTextLimit.MinTextSize = 12
 	statusTextLimit.Parent = status
 
+	-- The boss health bar (red fill) under it.
 	local bossBar = Instance.new("Frame")
 	bossBar.AnchorPoint = Vector2.new(0.5, 0)
 	bossBar.Position = UDim2.new(0.5, 0, 0, 52)
 	bossBar.Size = UDim2.new(0.5, 0, 0, 26)
-	bossBar.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 	bossBar.Visible = false
-	corner(bossBar, 6)
+	Theme.register(bossBar, "BackgroundColor3", "Base")
+	Components.corner(bossBar, Theme.Radius.Button)
+	Components.stroke(bossBar, "Danger", 2)
 	bossBar.Parent = gui
 
 	local bossFill = Instance.new("Frame")
 	bossFill.Size = UDim2.new(1, 0, 1, 0)
-	bossFill.BackgroundColor3 = Color3.fromRGB(200, 40, 40)
 	bossFill.BorderSizePixel = 0
-	corner(bossFill, 6)
+	Theme.register(bossFill, "BackgroundColor3", "Danger")
+	Components.corner(bossFill, Theme.Radius.Button)
 	bossFill.Parent = bossBar
 
-	local bossText = label({ Size = UDim2.new(1, 0, 1, 0), TextSize = 16, ZIndex = 2 })
-	bossText.Parent = bossBar
+	local bossText = Components.label(bossBar, "", "body", "Text")
+	bossText.AutomaticSize = Enum.AutomaticSize.None
+	bossText.Size = UDim2.new(1, 0, 1, 0)
+	bossText.Font = Theme.Font.Label
+	bossText.TextXAlignment = Enum.TextXAlignment.Center
+	bossText.TextStrokeTransparency = 0.5
+	bossText.ZIndex = 2
 
 	buildLevelBar(gui)
 
-	local announcement = label({
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0.3, 0),
-		Size = UDim2.new(0.9, 0, 0, 60),
-		TextScaled = true,
-		TextStrokeTransparency = 0.4,
-		TextWrapped = true,
-		Visible = false,
-	})
-	announcement.Parent = gui
+	local announcement = Components.label(gui, "", "heading", "Text")
+	announcement.AutomaticSize = Enum.AutomaticSize.None
+	announcement.AnchorPoint = Vector2.new(0.5, 0.5)
+	announcement.Position = UDim2.new(0.5, 0, 0.3, 0)
+	announcement.Size = UDim2.new(0.9, 0, 0, 60)
+	announcement.TextXAlignment = Enum.TextXAlignment.Center
+	announcement.TextScaled = true
+	announcement.TextStrokeTransparency = 0.2
+	announcement.Visible = false
+	Theme.register(announcement, "TextStrokeColor3", "Shadow")
 
 	local announcementTextLimit = Instance.new("UITextSizeConstraint")
 	announcementTextLimit.MaxTextSize = 36

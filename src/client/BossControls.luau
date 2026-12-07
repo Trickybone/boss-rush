@@ -5,10 +5,13 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 
 local Bosses = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Bosses")
 local UseAbility = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("UseAbility")
 local Responsive = require(script.Parent.Responsive)
+local Theme = require(script.Parent.UI.Theme)
+local Components = require(script.Parent.UI.Components)
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -84,12 +87,13 @@ local function buildBar(def)
 		local button = Instance.new("TextButton")
 		button.LayoutOrder = index
 		button.Size = UDim2.new(0, 96, 0, 76)
-		button.BackgroundColor3 = def.Color
-		button.AutoButtonColor = true
-		button.Font = Enum.Font.GothamBold
+		button.BackgroundColor3 = def.Color -- the boss's own colour (data), same in every look
+		button.AutoButtonColor = false -- we do our own hover pop below
+		button.Font = Theme.Font.Label
 		button.TextColor3 = Color3.new(1, 1, 1)
-		button.TextSize = 16
+		button.TextSize = 16 -- fits a description on a 96-wide button
 		button.TextWrapped = true
+		button.TextStrokeTransparency = 0.5
 		button.Text = buttonText(ability)
 		-- Only used on touch screens, where the buttons are smaller and the
 		-- text shrinks to fit (TextScaled is switched on by applyLayout).
@@ -97,22 +101,41 @@ local function buildBar(def)
 		textLimit.MaxTextSize = 16
 		textLimit.MinTextSize = 8
 		textLimit.Parent = button
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, 10)
-		corner.Parent = button
+		Components.corner(button, Theme.Radius.Panel)
+		-- A darker rim and a light outline make it look chunky, like the tiles.
+		local rim = Instance.new("UIStroke")
+		rim.Color = (def.Color :: Color3):Lerp(Color3.new(0, 0, 0), 0.45)
+		rim.Thickness = 3
+		rim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		rim.Parent = button
+
+		-- A little pop on hover and press.
+		local scale = Instance.new("UIScale")
+		scale.Parent = button
+		local function grow(to: number)
+			TweenService:Create(scale, TweenInfo.new(Theme.Motion.Press), { Scale = to }):Play()
+		end
+		button.MouseEnter:Connect(function()
+			grow(1.06)
+		end)
+		button.MouseButton1Down:Connect(function()
+			grow(0.94)
+		end)
+		button.MouseButton1Up:Connect(function()
+			grow(1.06)
+		end)
 
 		-- Dark cover with the seconds left, shown while on cooldown.
 		local overlay = Instance.new("TextLabel")
 		overlay.Size = UDim2.new(1, 0, 1, 0)
-		overlay.BackgroundColor3 = Color3.new(0, 0, 0)
-		overlay.BackgroundTransparency = 0.35
-		overlay.Font = Enum.Font.GothamBold
+		overlay.BackgroundTransparency = 0.3
+		overlay.Font = Theme.Font.Heading
 		overlay.TextColor3 = Color3.new(1, 1, 1)
 		overlay.TextSize = 28
 		overlay.Visible = false
 		overlay.ZIndex = 2
-		local overlayCorner = corner:Clone()
-		overlayCorner.Parent = overlay
+		Theme.register(overlay, "BackgroundColor3", "Base")
+		Components.corner(overlay, Theme.Radius.Panel)
 		overlay.Parent = button
 
 		button.Activated:Connect(function()
@@ -126,6 +149,7 @@ local function buildBar(def)
 			end
 		end)
 		button.MouseLeave:Connect(function()
+			grow(1)
 			button.Text = buttonText(ability)
 		end)
 
@@ -196,10 +220,7 @@ local function refresh()
 end
 
 function BossControls.start()
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "BossControls"
-	gui.ResetOnSpawn = false
-	gui.Parent = player:WaitForChild("PlayerGui")
+	local gui = Components.screenGui("BossControls", "HUD")
 
 	bar = Instance.new("Frame") -- placed and sized by applyLayout
 	bar.BackgroundTransparency = 1
