@@ -66,6 +66,15 @@ SERVER_TIMING = {
 }
 # Actions that must be over inside an ability's cooldown: (ability name, field).
 SERVER_MAX_LENGTH = {"Smash": ("Smash", "Cooldown")}
+# Per-boss overrides of the tables above: a boss's own animation can need
+# different markers (the Warlock does not roar). Looked up before the shared tables.
+BOSS_REQUIRED_MARKERS = {
+	"Warlock": {"Spawn": ["Appear", "Cast"], "Attack": ["Release"]},
+}
+BOSS_SERVER_TIMING = {}
+BOSS_SERVER_MAX_LENGTH = {
+	"Warlock": {"Attack": ("Fireball", "Cooldown")},
+}
 NAME_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*$")
 CHANNEL_PATTERN = re.compile(r'^pose\.bones\["([^"]+)"\]\.(\w+)$')
 
@@ -363,7 +372,7 @@ def validate_markers_and_timing(actions):
 	for action in sorted(actions, key=lambda a: a.name):
 		boss, _, animation = action.name.partition("_")
 		markers = {m.name: m.frame for m in action.pose_markers}
-		needed = REQUIRED_MARKERS.get(animation)
+		needed = BOSS_REQUIRED_MARKERS.get(boss, {}).get(animation) or REQUIRED_MARKERS.get(animation)
 		if needed is None:
 			continue
 		missing = [m for m in needed if m not in markers]
@@ -373,7 +382,8 @@ def validate_markers_and_timing(actions):
 			f"{action.name}: markers {', '.join(f'{m}@f{markers[m]}' for m in needed)} are inside the frame range",
 			f"{action.name}: missing markers {missing}, markers outside the range {outside}",
 		)
-		for marker, ability, field in SERVER_TIMING.get(animation, []):
+		timing = BOSS_SERVER_TIMING.get(boss, {}).get(animation) or SERVER_TIMING.get(animation, [])
+		for marker, ability, field in timing:
 			expected = server_value(boss, ability, field)
 			if expected is None:
 				report("WARN", f"{action.name}: could not read {ability}.{field} from {boss}.luau, timing not checked")
@@ -386,8 +396,9 @@ def validate_markers_and_timing(actions):
 				f"{action.name}: {marker} at {seconds:.3f} s matches server {ability}.{field} = {expected} s",
 				f"{action.name}: {marker} at {seconds:.3f} s but server {ability}.{field} = {expected} s",
 			)
-		if animation in SERVER_MAX_LENGTH:
-			ability, field = SERVER_MAX_LENGTH[animation]
+		max_length = BOSS_SERVER_MAX_LENGTH.get(boss, {}).get(animation) or SERVER_MAX_LENGTH.get(animation)
+		if max_length:
+			ability, field = max_length
 			limit = server_value(boss, ability, field)
 			length = (action.frame_end - action.frame_start) / r15_rig.FPS
 			if limit is None:

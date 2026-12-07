@@ -119,6 +119,47 @@ Things to know when the game plays these (all for the later controller work):
   Charge `DashEnd` check as a mismatch until that retune lands. To check against
   another copy of the boss file: `-- --boss-dir <path to src/shared/Bosses>`.
 
+## Warlock and Summoner: data and animation mapping
+
+Read from `src/shared/Bosses/*.luau` and `BossAbilities.luau`. Only Scale, WalkSpeed,
+Range and Radius differ between `main` and `playtest` (Warlock Scale 1.3 vs 1.6,
+WalkSpeed 18 vs 23); every WindUp, Delay, BusyTime and Cooldown below is the same on
+both, so the animation timings do not depend on which branch is merged.
+
+**Warlock** (Scale 1.6, dark and deliberate)
+
+| Requested animation | Game ability | Server timing | Status |
+|---|---|---|---|
+| Spawn, Idle | none (client-side visuals) | none | **batch 1, done** |
+| Attack (basic projectile) | `Fireball` (Projectile, fired **on click**, Cooldown 0.8, no WindUp) | Release must be early; clip must fit 0.8 s | **batch 1, done** |
+| Heavy magical attack | `Meteor` (R): Kind Meteor, BusyTime 0.3, Delay 1.6 before the rock lands | cast ends ~0.3 s, impact at the Delay | batch 2 |
+| AoE magical attack | `Nova` (Q): Kind Slam, WindUp 0.7 | impact at 0.7 s | batch 2 |
+| Teleport | `Blink` (E): Kind Blink, instant | vanish pose must be at the very start | batch 2 |
+| Hit reaction, stagger, death | none (reuse the Brute's markers) | none | batch 2 |
+
+**Summoner** (Scale 1.6, strategic controller)
+
+| Requested animation | Game ability | Server timing | Status |
+|---|---|---|---|
+| Summon minions | `Raise` (Q): Kind Summon, WindUp 0.8, Count 3 | minions appear at 0.8 s | batch 3 |
+| Command minions | **no matching ability** (minions follow fixed AI) | none | batch 3: authored as a generic gesture, not tied to anything |
+| Projectile attack | `Soul Bolt` (Projectile, on click, Cooldown 0.7) | Release early, clip within 0.7 s | batch 3 |
+| AoE summoning attack | `Repel` (R): Kind Slam, WindUp 0.6 (a push, not a summon) | impact at 0.6 s | batch 3 |
+| Teleport | `Shadowstep` (E): Kind Blink | instant | batch 3 |
+| Portals | no ability; leave a marker only | none | batch 3 |
+
+### Warlock batch 1 timing
+
+| Animation | Frames | Length | Markers | Matches server? |
+|---|---|---|---|---|
+| Warlock_Idle | 120 loop | 4.0 s | none | n/a |
+| Warlock_Spawn | 96 | 3.17 s | Appear 0.233 s, Cast 1.833 s | n/a (no server spawn timing) |
+| Warlock_Attack | 24 | 0.77 s | Release 0.133 s | length inside the 0.8 s Fireball Cooldown (checked). **The server spawns the Fireball on the click itself**, so the ball leaves ~0.13 s before the hand does; same kind of gap as the Brute's Smash. |
+
+Files: `animation/Warlock.blend` (made by `tools/blender/author_warlock.py`),
+exports in `animation/export/Warlock/` (gitignored, regenerate with
+`export_actions.py -- --out animation/export/Warlock`).
+
 ## Daily use
 
 All commands from the repo folder. Use `--factory-startup` so Blender doesn't
