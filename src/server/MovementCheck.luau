@@ -92,12 +92,19 @@ local function checkPlayer(player: Player, now: number, dt: number)
 	local caught = false
 	if previous and previous.character == character then
 		local sideways = Rules.sidewaysDistance(previous.pivot.Position, position)
-		local debt = Rules.speedDebt(speedDebt[player] or 0, sideways, humanoid.WalkSpeed, dt, extra)
+		-- Downed fighters have WalkSpeed 0 and are pinned by Revive: no speed
+		-- debt for them (small slides would otherwise add up).
+		local debt = 0
+		if not character:GetAttribute("Downed") then
+			debt = Rules.speedDebt(speedDebt[player] or 0, sideways, humanoid.WalkSpeed, dt, extra)
+		end
 		caught = Rules.movedTooFar(previous.pivot.Position, position, humanoid.WalkSpeed, dt, extra)
 			or Rules.speedingTooLong(debt)
 		speedDebt[player] = if caught then 0 else debt
-		-- The excuse's distance is used up by what was just walked.
-		Combat.movementExcuse[player] = Rules.spendExcuse(excuse, now, sideways)
+		-- The excuse's distance is used up only by movement beyond normal
+		-- walking, so walking around doesn't eat a launch's budget.
+		local walked = math.max(humanoid.WalkSpeed, 0) * Config.AntiCheat.SpeedTolerance * dt
+		Combat.movementExcuse[player] = Rules.spendExcuse(excuse, now, math.max(0, sideways - walked))
 	else
 		speedDebt[player] = 0
 	end

@@ -183,7 +183,7 @@ local Config = {
 		-- moved beyond WalkSpeed * SustainedTolerance * time, and walking
 		-- normally drains it. Over SpeedDebtLimit = a speed hack that stays
 		-- just under the one-step teleport limit. Lag bursts are a few studs.
-		SustainedTolerance = 1.1,
+		SustainedTolerance = 1.3, -- Jet Boots can reach about 1.25x
 		SpeedDebtLimit = 14,
 		-- Excuse windows (knockback, Dash, charge, leap, blink): a window is
 		-- short (its seconds + ExcuseLag for one check and lag) AND has a

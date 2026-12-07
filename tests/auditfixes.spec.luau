@@ -36,10 +36,10 @@ test("a lag burst is forgiven, then paid back by normal walking", function()
 	expect.equal(debt, 0)
 end)
 
-test("1.5x speed hack passes the one-step check but is caught over time", function()
+test("a 1.6x speed hack passes the one-step check but is caught over time", function()
 	local dt = A.CheckInterval
 	local walk = Config.FighterWalkSpeed
-	local step = walk * 1.2 * dt -- under the teleport limit
+	local step = walk * 1.6 * dt -- under the teleport limit
 	expect.falsy(Rules.movedTooFar(Vector3.new(0, 0, 0), Vector3.new(step, 0, 0), walk, dt), "one step looks fine")
 	local debt, caught = 0, false
 	for _ = 1, 20 do
