@@ -31,6 +31,7 @@ local ArenaVote = require(script.Parent.ArenaVote)
 local Arenas = require(script.Parent.Arenas)
 local MovementCheck = require(script.Parent.MovementCheck)
 local Gadgets = require(script.Parent.Gadgets)
+local Queue = require(script.Parent.Queue)
 -- Round features (each file explains itself).
 local Buffs = require(script.Parent.Buffs)
 local RoundStats = require(script.Parent.RoundStats)
@@ -201,7 +202,20 @@ local bossQueue: { [Player]: number } = {}
 
 -- Fewest players needed to start (dev solo mode lowers it to 1).
 local function minPlayers(): number
-	return if DevMode.flags.Solo then 1 else Config.MinPlayers
+	if DevMode.flags.Solo then
+		return 1
+	end
+	return if Queue.active() then Queue.minPlayers() else Config.MinPlayers
+end
+
+-- Who can play the next round: everyone, or (when the map has a Queue Box
+-- and dev solo mode is off) only the players standing in it.
+local function eligiblePlayers(): { Player }
+	if Queue.active() and not DevMode.flags.Solo then
+		Queue.refresh()
+		return Queue.players()
+	end
+	return Players:GetPlayers()
 end
 
 local function intermissionTime(): number
@@ -260,7 +274,7 @@ local function setFrozen(players: { Player }, frozen: boolean)
 end
 
 local function runRound()
-	local participants = Players:GetPlayers()
+	local participants = eligiblePlayers()
 	if #participants < minPlayers() then
 		return
 	end
@@ -509,12 +523,12 @@ end
 
 local function loop()
 	while true do
-		if #Players:GetPlayers() < minPlayers() then
+		if #eligiblePlayers() < minPlayers() then
 			setState("Waiting")
 			repeat
 				ReplicatedStorage:SetAttribute("PlayersNeeded", minPlayers())
 				task.wait(1)
-			until #Players:GetPlayers() >= minPlayers()
+			until #eligiblePlayers() >= minPlayers()
 		end
 
 		setState("Intermission")
@@ -523,7 +537,7 @@ local function loop()
 		for secondsLeft = intermissionTime(), 1, -1 do
 			setTimeLeft(secondsLeft)
 			task.wait(1)
-			if #Players:GetPlayers() < minPlayers() then
+			if #eligiblePlayers() < minPlayers() then
 				enoughPlayers = false
 				break
 			end

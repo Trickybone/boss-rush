@@ -17,4 +17,5 @@ require(script.RoundStats).start()
 require(script.Callouts).start()
 require(script.Hazards).start()
 require(script.SupplyDrops).start()
+require(script.Queue).start() -- before RoundManager, which asks it who plays
 require(script.RoundManager).start()

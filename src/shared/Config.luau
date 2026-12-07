@@ -73,6 +73,10 @@ local Config = {
 	BossQueue = false,
 	BossQueuePerRound = 10,
 
+	-- Queue Box (Queue.luau): when the map has a `QueueZone` part, only players
+	-- standing in it take part in the next round. MinPlayers is 1 in Studio.
+	Queue = { MinPlayers = 2, MaxPlayers = 8 },
+
 	-- Round features (RoundStats, LastHuman, Revive, Callouts, Hazards,
 	-- SupplyDrops in src/server).
 	Rounds = {
