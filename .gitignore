@@ -6,3 +6,8 @@
 /*.rbxl.lock
 
 sourcemap.json
+
+# Boss animation pipeline: generated FBX exports and Blender backups
+/animation/export/
+*.blend1
+__pycache__/
