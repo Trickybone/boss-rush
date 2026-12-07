@@ -126,7 +126,7 @@ function Loadout.start()
 	-- Hints, and the result of the last purchase.
 	local message = Components.label(content, "", "small", "Muted")
 	message.AutomaticSize = Enum.AutomaticSize.None
-	message.Size = UDim2.new(1, 0, 0, 30)
+	message.Size = UDim2.new(1, 0, 0, 40) -- room for 3 short lines on a narrow phone
 	message.LayoutOrder = 1
 	local DEFAULT_MESSAGE = "Earn points each round. Your equipped weapon is given when a round starts."
 	message.Text = DEFAULT_MESSAGE
@@ -156,7 +156,7 @@ function Loadout.start()
 	local listBox = Instance.new("Frame")
 	listBox.LayoutOrder = 3
 	listBox.BackgroundTransparency = 1
-	listBox.Size = UDim2.new(1, 0, 1, -(30 + Responsive.tapSize(36) + Theme.Spacing.sm * 2))
+	listBox.Size = UDim2.new(1, 0, 1, -(40 + Responsive.tapSize(36) + Theme.Spacing.sm * 2))
 	listBox.Parent = content
 	weaponsList = Components.scrollList(listBox, Theme.Spacing.sm)
 	cosmeticList = Components.scrollList(listBox, Theme.Spacing.sm)

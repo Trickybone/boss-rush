@@ -73,6 +73,11 @@ local function makeCard(value: IntValue, parent: Instance): TextButton
 	)
 	arenaName.Name = "ArenaName"
 	arenaName.TextXAlignment = Enum.TextXAlignment.Center
+	arenaName.TextScaled = true -- long arena names shrink instead of being cut off
+	local nameLimit = Instance.new("UITextSizeConstraint")
+	nameLimit.MaxTextSize = Theme.TextSize.Label
+	nameLimit.MinTextSize = 10
+	nameLimit.Parent = arenaName
 	local votes = Components.textAt(
 		card,
 		"",

@@ -115,14 +115,16 @@ local function buildBar(def)
 		local function grow(to: number)
 			TweenService:Create(scale, TweenInfo.new(Theme.Motion.Press), { Scale = to }):Play()
 		end
+		local hovering = false
 		button.MouseEnter:Connect(function()
+			hovering = true
 			grow(1.06)
 		end)
 		button.MouseButton1Down:Connect(function()
 			grow(0.94)
 		end)
 		button.MouseButton1Up:Connect(function()
-			grow(1.06)
+			grow(if hovering then 1.06 else 1) -- a touch release never "leaves"
 		end)
 
 		-- Dark cover with the seconds left, shown while on cooldown.
@@ -149,6 +151,7 @@ local function buildBar(def)
 			end
 		end)
 		button.MouseLeave:Connect(function()
+			hovering = false
 			grow(1)
 			button.Text = buttonText(ability)
 		end)
