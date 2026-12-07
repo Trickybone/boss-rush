@@ -51,10 +51,12 @@ type Session = {
 	data: Data,
 	canSave: boolean, -- false if loading failed: never overwrite real data
 	leaving: boolean?, -- the final save (which releases the lock) has started
+	lockId: string, -- this session's own lock id (server id + a fresh GUID)
 }
 
--- Unique per server. Stamped into each save as the session lock, so a second
--- server can tell the data is in use (see Config.LockTimeout).
+-- Unique per server. Each session's lock id is this plus a fresh GUID, so
+-- even a quick leave-and-rejoin on the SAME server sees the old session's
+-- lock and waits for its final save, instead of loading stale data.
 local SERVER_ID = HttpService:GenerateGUID(false)
 
 local STORE_NAME = "PlayerData_v1"
@@ -270,13 +272,16 @@ local function save(player: Player, release: boolean?)
 		local lostLock = false
 		local ok, err = pcall(function()
 			dataStore:UpdateAsync(storeKey(player), function(old)
+				if session.leaving and not release then
+					return nil -- the final save came first: don't re-lock after it
+				end
 				local lock = if typeof(old) == "table" then old.SessionLock else nil
-				if Rules.lockedByOther(lock, SERVER_ID, os.time(), Config.LockTimeout) then
+				if Rules.lockedByOther(lock, session.lockId, os.time(), Config.LockTimeout) then
 					lostLock = true
 					return nil -- cancel: someone else owns this data now
 				end
 				lostLock = false
-				return Rules.dataToSave(session.data, SERVER_ID, os.time(), not release), { player.UserId }
+				return Rules.dataToSave(session.data, session.lockId, os.time(), not release), { player.UserId }
 			end)
 		end)
 		if ok then
@@ -287,6 +292,9 @@ local function save(player: Player, release: boolean?)
 			return
 		end
 		warn(`Failed to save data for {player.Name} (attempt {attempt}):`, err)
+		if session.leaving and not release then
+			return
+		end
 		if attempt < 3 then
 			task.wait(1)
 		end
@@ -295,12 +303,12 @@ end
 
 -- Removes our lock from a player's save without changing anything else
 -- (used when they leave while their data was still loading).
-local function releaseLock(userId: number)
+local function releaseLock(userId: number, lockId: string)
 	local dataStore = store :: DataStore
 	for _ = 1, 3 do
 		local ok = pcall(function()
 			dataStore:UpdateAsync(`u_{userId}`, function(old)
-				if typeof(old) ~= "table" or typeof(old.SessionLock) ~= "table" or old.SessionLock.Id ~= SERVER_ID then
+				if typeof(old) ~= "table" or typeof(old.SessionLock) ~= "table" or old.SessionLock.Id ~= lockId then
 					return nil -- not ours: leave it alone
 				end
 				local new = table.clone(old)
@@ -316,7 +324,7 @@ local function releaseLock(userId: number)
 end
 
 local function load(player: Player)
-	local session: Session = { data = defaultData(), canSave = false }
+	local session: Session = { data = defaultData(), canSave = false, lockId = `{SERVER_ID}:{HttpService:GenerateGUID(false)}` }
 	sessions[player] = session
 
 	local leaderstats = Instance.new("Folder")
@@ -344,13 +352,13 @@ local function load(player: Player)
 			local ok, raw = pcall(function()
 				return dataStore:UpdateAsync(storeKey(player), function(old)
 					local current = if typeof(old) == "table" then old else {}
-					if Rules.lockedByOther(current.SessionLock, SERVER_ID, os.time(), Config.LockTimeout) then
+					if Rules.lockedByOther(current.SessionLock, session.lockId, os.time(), Config.LockTimeout) then
 						locked = true
 						return nil -- cancel: another server has this player
 					end
 					locked = false
 					local new = table.clone(current)
-					new.SessionLock = { Id = SERVER_ID, At = os.time() }
+					new.SessionLock = { Id = session.lockId, At = os.time() }
 					return new, { player.UserId }
 				end)
 			end)
@@ -371,7 +379,7 @@ local function load(player: Player)
 			elseif ok then
 				if not player.Parent then
 					-- Left while we were waiting: let go of the lock again.
-					task.spawn(releaseLock, player.UserId)
+					task.spawn(releaseLock, player.UserId, session.lockId)
 					return
 				end
 				session.data = sanitize(raw)

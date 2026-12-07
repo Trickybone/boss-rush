@@ -119,7 +119,7 @@ local Config = {
 	-- is stale (the server crashed) and is taken over. A joining player waits
 	-- up to LockWait seconds (trying every LockRetry) for a leaving server to
 	-- release it, then plays without saving rather than risk the data.
-	LockTimeout = 180, -- must be longer than AutosaveInterval
+	LockTimeout = 300, -- must be longer than AutosaveInterval
 	LockWait = 25,
 	LockRetry = 3,
 
