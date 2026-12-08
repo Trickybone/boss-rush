@@ -49,6 +49,12 @@ test("a little slack for network jitter, but not much", function()
 	expect.falsy(MeleeRules.canSwing(state, 10 + 0.85), "too early")
 end)
 
+test("short cooldowns still get MIN_SLACK of jitter allowance", function()
+	local state = MeleeRules.afterSwing(1, 10, 0.26, 0.6)
+	expect.truthy(MeleeRules.canSwing(state, 10 + 0.26 - MeleeRules.MIN_SLACK + 1e-6), "a late packet's follow-up")
+	expect.falsy(MeleeRules.canSwing(state, 10 + 0.26 - MeleeRules.MIN_SLACK - 0.02), "too early")
+end)
+
 test("scaleStep applies bonuses and speed", function()
 	local step = { Damage = 20, Reach = 10, Arc = 90, WindUp = 0.2, Active = 0.1, Recovery = 0.2, Cooldown = 0.5 }
 	local scaled = MeleeRules.scaleStep(step, 1.5, 1.2, 2)

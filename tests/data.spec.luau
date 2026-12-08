@@ -14,6 +14,7 @@ local Sounds = game.load("Shared/Sounds")
 local Rules = game.load("Shared/Rules")
 local Bosses = game.loadFolder("Shared/Bosses")
 local MeleeAnimations = game.load("Shared/MeleeAnimations")
+local MeleeRules = game.load("Shared/MeleeRules")
 
 -- Ability Kinds the server knows: every `function handlers.X` in
 -- BossAbilities.luau. Read from the source, so a new Kind is picked up
@@ -89,6 +90,8 @@ local function checkMelee(name: string, weapon: any)
 		expect.truthy(step.Reach <= 20, `{where}.Reach is at most 20 studs (melee, not a gun)`)
 		expect.truthy(step.Cooldown >= step.WindUp + step.Active + step.Recovery - 1e-9,
 			`{where}.Cooldown covers WindUp + Active + Recovery`)
+		expect.truthy((step.Lunge or 0) * step.Active <= MeleeRules.MAX_LUNGE_DISTANCE + 1e-9,
+			`{where} lunge (Lunge * Active) is at most {MeleeRules.MAX_LUNGE_DISTANCE} studs`)
 		for _, field in { "Knockback", "Lunge" } do
 			local value = step[field] or 0
 			expect.truthy(type(value) == "number" and value >= 0 and value <= 60, `{where}.{field} is 0 to 60`)

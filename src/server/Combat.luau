@@ -687,15 +687,26 @@ end
 
 local meleeState: { [Player]: { weapon: string, character: Model, swing: number, combo: MeleeRules.State? } } = {}
 
--- Line of sight from the attacker to a target, so blades don't cut through walls.
+-- Line of sight from the attacker to a target, so blades don't cut through
+-- walls. Another body in the way is looked past (re-cast without it), so
+-- someone standing against a wall can't let a swing through that wall.
 local function canReach(player: Player, character: Model, from: Vector3, targetModel: Instance, to: Vector3): boolean
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = shotFilter(player, character)
-	local result = workspace:Raycast(from, to - from, params)
-	-- Hitting the target, or another body in the way, counts as clear: only
-	-- walls and scenery block.
-	return result == nil or result.Instance:IsDescendantOf(targetModel) or humanoidFromPart(result.Instance) ~= nil
+	local filter = shotFilter(player, character)
+	for _ = 1, 4 do
+		params.FilterDescendantsInstances = filter
+		local result = workspace:Raycast(from, to - from, params)
+		if result == nil or result.Instance:IsDescendantOf(targetModel) then
+			return true
+		end
+		local blocker = humanoidFromPart(result.Instance)
+		if not (blocker and blocker.Parent) then
+			return false -- a wall or scenery
+		end
+		table.insert(filter, blocker.Parent)
+	end
+	return false
 end
 
 -- Is the swing still going: same character alive and holding the weapon,
@@ -718,12 +729,13 @@ local function runSwing(player: Player, character: Model, root: BasePart, weapon
 	if not swingStillValid(player, character, weaponName, swingId) then
 		return
 	end
-	-- A short dash forward. Combat.push asks the swinger's own device to
-	-- do it and excuses the movement for MovementCheck (bounded: Lunge is
-	-- at most 60 in the data tests and lasts only the Active time).
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	if humanoid and step.Lunge > 0 then
-		Combat.push(humanoid, direction * step.Lunge, step.Active)
+	-- A short dash forward, done by the swinger's own device. It is NOT
+	-- excused for MovementCheck: the data tests keep each lunge under
+	-- MeleeRules.MAX_LUNGE_DISTANCE studs, which the check's normal slack
+	-- covers. (Excusing it would let a cheater who ignores the dash save up
+	-- free movement by swinging at air.)
+	if step.Lunge > 0 then
+		Remotes.ApplyVelocity:FireClient(player, direction * step.Lunge, step.Active)
 	end
 
 	local alreadyHit: { [Humanoid]: boolean } = {}
@@ -746,10 +758,14 @@ local function runSwing(player: Player, character: Model, root: BasePart, weapon
 					-- Combat.damage does the rest: who may hit whom, practice
 					-- dummies, lethal-hit handlers, stats, kill feed, hit markers.
 					if Combat.damage(player, target, step.Damage) and step.Knockback > 0 then
-						-- No knockback on the boss: a dagger shouldn't shove a giant.
-						local victim = Players:GetPlayerFromCharacter(model)
-						if victim == nil or victim ~= Combat.bossPlayer then
-							Combat.push(target, direction * step.Knockback + Vector3.new(0, step.Knockback * 0.3, 0))
+						-- Fighters only hurt the boss and its side's NPCs. No
+						-- knockback on the boss (a dagger shouldn't shove a giant,
+						-- player or dev NPC): only minions and dummies fly.
+						local velocity = direction * step.Knockback + Vector3.new(0, step.Knockback * 0.3, 0)
+						local isBoss = Players:GetPlayerFromCharacter(model) ~= nil
+							or (Combat.bossPlayer ~= nil and Combat.bossPlayer.Character == model)
+						if not isBoss and not targetRoot.Anchored then
+							targetRoot.AssemblyLinearVelocity = velocity
 						end
 					end
 				end
@@ -824,6 +840,7 @@ local function onSwingWeapon(player: Player, weaponName: unknown, aim: unknown)
 		Recovery = step.Recovery,
 		Reach = step.Reach,
 		Arc = step.Arc,
+		Cooldown = step.Cooldown,
 		Finisher = stepIndex == #def.Combo,
 		Color = if skin then skin.Color else def.SlashColor,
 	})

@@ -15,6 +15,7 @@ local MeleeRules = require(Shared:WaitForChild("MeleeRules"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local FireWeapon = Remotes:WaitForChild("FireWeapon")
 local SwingWeapon = Remotes:WaitForChild("SwingWeapon")
+local MeleeSwing = Remotes:WaitForChild("MeleeSwing")
 
 -- A click up to this many seconds before the next swing is allowed is
 -- kept and sent then (so mashing feels responsive). Earlier clicks are ignored.
@@ -47,8 +48,14 @@ end
 
 -- Melee: the client guesses the combo with the same rules as the server,
 -- only to know when it may swing again. The server decides the real step.
+-- Each melee weapon's guessed combo, and how many swings were sent that
+-- the server hasn't echoed back (MeleeSwing) yet. When the echo of the
+-- latest swing arrives, its step replaces the guess, so the client never
+-- drifts from the server (a refused swing, a re-equip, lag).
+local meleeCombo: { [string]: MeleeRules.State } = {}
+local unanswered: { [string]: number } = {}
+
 local function hookMelee(tool: Tool, def)
-	local combo: MeleeRules.State? = nil
 	local waiting = false -- a buffered click is waiting to be sent
 
 	local function swing()
@@ -65,15 +72,20 @@ local function hookMelee(tool: Tool, def)
 
 		local now = os.clock()
 		local speed = withBonus(tool.Name, { Damage = 1, Range = 1, Cooldown = 1 })
+		local combo = meleeCombo[tool.Name]
+		if combo == nil or now > combo.comboExpires then
+			unanswered[tool.Name] = 0 -- a refused swing never echoes: start counting afresh
+		end
 		local step = MeleeRules.nextStep(combo, #def.Combo, now)
 		local cooldown = def.Combo[step].Cooldown * speed.Cooldown
 		-- No jitter slack here: the client waits the full cooldown, so the
 		-- server (which allows a little slack) never refuses an honest swing.
-		combo = {
+		meleeCombo[tool.Name] = {
 			step = step,
 			nextAllowed = now + cooldown,
 			comboExpires = now + cooldown + def.ComboReset,
 		}
+		unanswered[tool.Name] = (unanswered[tool.Name] or 0) + 1
 		SwingWeapon:FireServer(tool.Name, direction)
 	end
 
@@ -81,6 +93,7 @@ local function hookMelee(tool: Tool, def)
 		if waiting then
 			return
 		end
+		local combo = meleeCombo[tool.Name]
 		local wait = if combo then combo.nextAllowed - os.clock() else 0
 		if wait <= 0 then
 			swing()
@@ -91,9 +104,6 @@ local function hookMelee(tool: Tool, def)
 				swing()
 			end)
 		end
-	end)
-	tool.Unequipped:Connect(function()
-		combo = nil -- the server restarts the combo too when you swap weapons
 	end)
 end
 
@@ -143,6 +153,17 @@ local function onCharacter(character: Model)
 end
 
 function WeaponInput.start()
+	MeleeSwing.OnClientEvent:Connect(function(swinger, weaponName, step)
+		if swinger ~= player or type(weaponName) ~= "string" or type(step) ~= "number" then
+			return
+		end
+		local left = math.max((unanswered[weaponName] or 0) - 1, 0)
+		unanswered[weaponName] = left
+		local combo = meleeCombo[weaponName]
+		if left == 0 and combo then
+			combo.step = step -- the echo of our latest swing: trust the server
+		end
+	end)
 	player.CharacterAdded:Connect(onCharacter)
 	if player.Character then
 		onCharacter(player.Character)

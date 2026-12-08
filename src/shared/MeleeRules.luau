@@ -7,10 +7,16 @@ local MeleeRules = {}
 
 -- A step's times are checked with a little slack so network jitter doesn't
 -- throw away an honest swing (same idea as the 0.9 on ranged cooldowns).
+-- The server lets a swing in this much early: 10% of the cooldown, but at
+-- least MIN_SLACK seconds, so one late packet doesn't drop the next swing.
 MeleeRules.TIMING_SLACK = 0.9
+MeleeRules.MIN_SLACK = 0.05
 -- A target's body is about this wide (studs from its centre): its edge
 -- counts as in reach.
 MeleeRules.BODY_RADIUS = 2
+-- Most studs one swing's lunge may move you (Lunge speed * Active time).
+-- Small enough for MovementCheck's normal slack, so lunges need no excuse.
+MeleeRules.MAX_LUNGE_DISTANCE = 4
 
 export type State = {
 	step: number, -- the combo step used by the last swing
@@ -35,7 +41,8 @@ end
 -- The state after a swing of `step` starting at `now`. `cooldown` and
 -- `comboReset` are in seconds (already speed-adjusted by the caller).
 function MeleeRules.afterSwing(step: number, now: number, cooldown: number, comboReset: number): State
-	local nextAllowed = now + cooldown * MeleeRules.TIMING_SLACK
+	local early = math.max(cooldown * (1 - MeleeRules.TIMING_SLACK), MeleeRules.MIN_SLACK)
+	local nextAllowed = now + math.max(cooldown - early, 0)
 	return { step = step, nextAllowed = nextAllowed, comboExpires = now + cooldown + comboReset }
 end
 

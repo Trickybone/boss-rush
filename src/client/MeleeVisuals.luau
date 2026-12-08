@@ -8,7 +8,7 @@
 --   * MeleeVisuals.listeners: other client scripts (weapon models, trails,
 --     sounds) can add a function here; each is called with
 --     (swinger: Player, weaponName, step, direction, info) for every swing.
---     `info` has WindUp, Active, Recovery, Reach, Arc, Finisher, Color.
+--     `info` has WindUp, Active, Recovery, Cooldown, Reach, Arc, Finisher, Color.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,7 +22,7 @@ local MeleeSwing = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Melee
 local MeleeVisuals = {}
 
 export type SwingInfo = {
-	WindUp: number, Active: number, Recovery: number,
+	WindUp: number, Active: number, Recovery: number, Cooldown: number,
 	Reach: number, Arc: number, Finisher: boolean, Color: Color3,
 }
 MeleeVisuals.listeners = {} :: { (Player, string, number, Vector3, SwingInfo) -> () }
