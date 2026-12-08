@@ -175,6 +175,8 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
   every frame for `Active` seconds, and sends `MeleeSwing` to all clients
   (visual only). Melee swings use `FireWeapon`'s rules (equipped tool,
   alive, not downed, round or lobby practice) and count as Fire Rate uses.
+  A swing's lunge is not excused for MovementCheck: keep `Lunge * Active`
+  under `MeleeRules.MAX_LUNGE_DISTANCE` (the data tests check it).
 - **Progression** (saved in `Data.Progress`): EXP = round points, levels
   pay `Progression.LevelRewards`; skills (Move Speed, Health Regen, Fire
   Rate, Reload = boss ability recharge, Melee = boss close-range damage)
