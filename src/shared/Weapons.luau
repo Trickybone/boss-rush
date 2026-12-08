@@ -36,7 +36,7 @@ local Weapons = {
 		Cooldown = 0.09,
 		Range = 200,
 		Spread = 3,
-		TracerColor = Color3.fromRGB(255, 240, 160),
+		TracerColor = Color3.fromRGB(255, 110, 200), -- magenta crystals
 	},
 	Shotgun = {
 		Rarity = "Rare",
@@ -122,7 +122,7 @@ local Weapons = {
 		Cooldown = 0.06,
 		Range = 260,
 		Spread = 3,
-		TracerColor = Color3.fromRGB(120, 200, 255),
+		TracerColor = Color3.fromRGB(180, 210, 255), -- white-blue lightning
 	},
 	["Aegis Beam"] = {
 		Rarity = "Mythic",
