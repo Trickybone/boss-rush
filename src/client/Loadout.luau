@@ -29,6 +29,14 @@ local Loadout = {}
 type Row = { name: string, price: number, button: TextButton, bonusLabel: TextLabel }
 
 local function statLine(weapon): string
+	if weapon.Kind == "MeleeCombo" then
+		-- Melee: no fire rate; show the combo instead.
+		local total = 0
+		for _, step in weapon.Combo do
+			total += step.Damage
+		end
+		return `Melee · {#weapon.Combo}-hit combo · {total} dmg`
+	end
 	local rate = string.format("%.1f/s", 1 / weapon.Cooldown)
 	if weapon.Kind == "Heal" then
 		return `Heals {weapon.Heal} · {weapon.Damage} dmg · {rate}`

@@ -92,6 +92,17 @@ test("a target touching the attacker is always hit", function()
 	expect.truthy(hits(0, -1, 9, 30), "right behind, very close")
 end)
 
+test("a wide target (a big boss) can be hit from further away", function()
+	expect.falsy(hits(0, 14, 9, 90), "normal body")
+	expect.truthy(MeleeRules.inSwing(0, 0, 0, 1, 0, 14, 9, 90, 6), "body radius 6")
+end)
+
+test("bodyRadius is clamped", function()
+	expect.equal(MeleeRules.bodyRadius(1, 1), MeleeRules.BODY_RADIUS, "small dummy")
+	expect.equal(MeleeRules.bodyRadius(12, 8), 6, "big boss")
+	expect.equal(MeleeRules.bodyRadius(500, 500), MeleeRules.MAX_BODY_RADIUS, "huge model")
+end)
+
 testkit.group("melee weapons")
 
 test("every MeleeCombo weapon's combo cycles through all its steps", function()

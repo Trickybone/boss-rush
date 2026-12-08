@@ -30,7 +30,7 @@
 --     Cooldown    seconds from this swing's start until the next may start
 --                 (at least WindUp + Active + Recovery)
 --     Knockback   push speed on a hit enemy (0 = none)
---     Lunge       forward dash speed the swing gives you (0 = none)
+--     Lunge       forward dash speed (studs/s) during Active (0 = none)
 --   ComboReset  seconds after the cooldown ends before the combo starts over
 --   SlashColor  colour of the placeholder slash (a weapon skin overrides it)
 -- Models and animations plug in later: see MeleeAnimations.luau.
@@ -165,9 +165,9 @@ local Weapons = {
 		ComboReset = 0.9,
 		SlashColor = Color3.fromRGB(170, 90, 255),
 		Combo = {
-			{ Damage = 32, Reach = 9, Arc = 120, WindUp = 0.30, Active = 0.12, Recovery = 0.28, Cooldown = 0.70, Knockback = 20, Lunge = 6 },
-			{ Damage = 34, Reach = 9, Arc = 140, WindUp = 0.30, Active = 0.12, Recovery = 0.30, Cooldown = 0.72, Knockback = 20, Lunge = 6 },
-			{ Damage = 70, Reach = 11, Arc = 180, WindUp = 0.55, Active = 0.15, Recovery = 0.60, Cooldown = 1.30, Knockback = 45, Lunge = 10 },
+			{ Damage = 32, Reach = 9, Arc = 120, WindUp = 0.30, Active = 0.12, Recovery = 0.28, Cooldown = 0.70, Knockback = 20, Lunge = 30 },
+			{ Damage = 34, Reach = 9, Arc = 140, WindUp = 0.30, Active = 0.12, Recovery = 0.30, Cooldown = 0.72, Knockback = 20, Lunge = 30 },
+			{ Damage = 70, Reach = 11, Arc = 180, WindUp = 0.55, Active = 0.15, Recovery = 0.60, Cooldown = 1.30, Knockback = 45, Lunge = 40 },
 		},
 	},
 	["Twin Fangs"] = {
@@ -178,10 +178,10 @@ local Weapons = {
 		ComboReset = 0.6,
 		SlashColor = Color3.fromRGB(120, 230, 200),
 		Combo = {
-			{ Damage = 11, Reach = 6, Arc = 90, WindUp = 0.08, Active = 0.08, Recovery = 0.10, Cooldown = 0.26, Knockback = 0, Lunge = 8 },
-			{ Damage = 11, Reach = 6, Arc = 90, WindUp = 0.08, Active = 0.08, Recovery = 0.10, Cooldown = 0.26, Knockback = 0, Lunge = 8 },
-			{ Damage = 11, Reach = 6, Arc = 90, WindUp = 0.08, Active = 0.08, Recovery = 0.10, Cooldown = 0.26, Knockback = 0, Lunge = 8 },
-			{ Damage = 30, Reach = 7, Arc = 100, WindUp = 0.20, Active = 0.10, Recovery = 0.35, Cooldown = 0.65, Knockback = 15, Lunge = 16 },
+			{ Damage = 11, Reach = 6, Arc = 90, WindUp = 0.08, Active = 0.08, Recovery = 0.10, Cooldown = 0.26, Knockback = 0, Lunge = 25 },
+			{ Damage = 11, Reach = 6, Arc = 90, WindUp = 0.08, Active = 0.08, Recovery = 0.10, Cooldown = 0.26, Knockback = 0, Lunge = 25 },
+			{ Damage = 11, Reach = 6, Arc = 90, WindUp = 0.08, Active = 0.08, Recovery = 0.10, Cooldown = 0.26, Knockback = 0, Lunge = 25 },
+			{ Damage = 30, Reach = 7, Arc = 100, WindUp = 0.20, Active = 0.10, Recovery = 0.35, Cooldown = 0.65, Knockback = 15, Lunge = 45 },
 		},
 	},
 	["Moonlit Katana"] = {
@@ -192,9 +192,9 @@ local Weapons = {
 		ComboReset = 0.7,
 		SlashColor = Color3.fromRGB(190, 215, 255),
 		Combo = {
-			{ Damage = 22, Reach = 12, Arc = 90, WindUp = 0.15, Active = 0.10, Recovery = 0.20, Cooldown = 0.45, Knockback = 8, Lunge = 8 },
-			{ Damage = 24, Reach = 12, Arc = 90, WindUp = 0.15, Active = 0.10, Recovery = 0.20, Cooldown = 0.45, Knockback = 8, Lunge = 8 },
-			{ Damage = 55, Reach = 15, Arc = 70, WindUp = 0.30, Active = 0.12, Recovery = 0.40, Cooldown = 0.85, Knockback = 30, Lunge = 14 },
+			{ Damage = 22, Reach = 12, Arc = 90, WindUp = 0.15, Active = 0.10, Recovery = 0.20, Cooldown = 0.45, Knockback = 8, Lunge = 30 },
+			{ Damage = 24, Reach = 12, Arc = 90, WindUp = 0.15, Active = 0.10, Recovery = 0.20, Cooldown = 0.45, Knockback = 8, Lunge = 30 },
+			{ Damage = 55, Reach = 15, Arc = 70, WindUp = 0.30, Active = 0.12, Recovery = 0.40, Cooldown = 0.85, Knockback = 30, Lunge = 45 },
 		},
 	},
 }

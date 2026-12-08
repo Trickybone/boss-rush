@@ -10,6 +10,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local ProgressionRules = require(ReplicatedStorage.Shared.ProgressionRules)
+local MeleeRules = require(ReplicatedStorage.Shared.MeleeRules)
 local Effects = require(script.Parent.Effects)
 local DevMode = require(script.Parent.DevMode)
 local PlayerData = require(script.Parent.PlayerData)
@@ -616,6 +617,9 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 		end
 	elseif Weapons[weaponName] then
 		def = Weapons[weaponName]
+		if def.Kind == "MeleeCombo" then
+			return -- melee weapons swing through SwingWeapon (onSwingWeapon below)
+		end
 		if def and not inFight and def.Range then
 			-- Lobby practice: a short range, so lobby shots can't reach a
 			-- fight going on in an arena (they couldn't hurt anyone there,
@@ -674,11 +678,165 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 	end
 end
 
+
+-- Fighter melee weapons (Kind "MeleeCombo") ----------------------------------
+-- The client only says "I swung this weapon, facing this way". The server
+-- picks the combo step from its own clock (MeleeRules), refuses swings that
+-- come too early, waits the step's WindUp, then checks the hit zone every
+-- frame for the step's Active time. Each enemy is hit at most once per swing.
+
+local meleeState: { [Player]: { weapon: string, character: Model, swing: number, combo: MeleeRules.State? } } = {}
+
+-- Line of sight from the attacker to a target, so blades don't cut through walls.
+local function canReach(player: Player, character: Model, from: Vector3, targetModel: Instance, to: Vector3): boolean
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = shotFilter(player, character)
+	local result = workspace:Raycast(from, to - from, params)
+	-- Hitting the target, or another body in the way, counts as clear: only
+	-- walls and scenery block.
+	return result == nil or result.Instance:IsDescendantOf(targetModel) or humanoidFromPart(result.Instance) ~= nil
+end
+
+-- Is the swing still going: same character alive and holding the weapon,
+-- not downed, and no newer swing started.
+local function swingStillValid(player: Player, character: Model, weaponName: string, swingId: number): boolean
+	local state = meleeState[player]
+	if not (state and state.swing == swingId and player.Character == character) then
+		return false
+	end
+	if player:GetAttribute("Downed") then
+		return false
+	end
+	local alive = Combat.aliveCharacter(player)
+	local tool = character:FindFirstChild(weaponName)
+	return alive ~= nil and tool ~= nil and tool:IsA("Tool")
+end
+
+local function runSwing(player: Player, character: Model, root: BasePart, weaponName: string, swingId: number, step: MeleeRules.Step, direction: Vector3)
+	task.wait(step.WindUp)
+	if not swingStillValid(player, character, weaponName, swingId) then
+		return
+	end
+	-- A short dash forward. Combat.push asks the swinger's own device to
+	-- do it and excuses the movement for MovementCheck (bounded: Lunge is
+	-- at most 60 in the data tests and lasts only the Active time).
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid and step.Lunge > 0 then
+		Combat.push(humanoid, direction * step.Lunge, step.Active)
+	end
+
+	local alreadyHit: { [Humanoid]: boolean } = {}
+	local started = os.clock()
+	repeat
+		local origin = root.Position
+		for _, target in Combat.humanoidsInRadius(origin, step.Reach + MeleeRules.MAX_BODY_RADIUS, character) do
+			local model = target.Parent
+			local targetRoot = model and model:FindFirstChild("HumanoidRootPart")
+			if not alreadyHit[target] and model and model:IsA("Model") and targetRoot and targetRoot:IsA("BasePart") then
+				local p = targetRoot.Position
+				-- Big targets (a scaled-up boss) are wider and taller.
+				local size = model:GetExtentsSize()
+				local body = MeleeRules.bodyRadius(size.X, size.Z)
+				if MeleeRules.inSwing(origin.X, origin.Z, direction.X, direction.Z, p.X, p.Z, step.Reach, step.Arc, body)
+					and math.abs(p.Y - origin.Y) <= step.Reach + math.min(size.Y / 2, MeleeRules.MAX_BODY_RADIUS)
+					and canReach(player, character, origin, model, p)
+				then
+					alreadyHit[target] = true
+					-- Combat.damage does the rest: who may hit whom, practice
+					-- dummies, lethal-hit handlers, stats, kill feed, hit markers.
+					if Combat.damage(player, target, step.Damage) and step.Knockback > 0 then
+						-- No knockback on the boss: a dagger shouldn't shove a giant.
+						local victim = Players:GetPlayerFromCharacter(model)
+						if victim == nil or victim ~= Combat.bossPlayer then
+							Combat.push(target, direction * step.Knockback + Vector3.new(0, step.Knockback * 0.3, 0))
+						end
+					end
+				end
+			end
+		end
+		RunService.Heartbeat:Wait()
+	until os.clock() - started >= step.Active or not swingStillValid(player, character, weaponName, swingId)
+end
+
+local function onSwingWeapon(player: Player, weaponName: unknown, aim: unknown)
+	if typeof(weaponName) ~= "string" then
+		return
+	end
+	local def = Weapons[weaponName]
+	if not (def and def.Kind == "MeleeCombo") or player == Combat.bossPlayer then
+		return
+	end
+	-- Same rules as shooting: round players swing during a round, lobby
+	-- players any time (their swings only hurt practice dummies).
+	local team = teamName(player)
+	if not ((Combat.enabled and Rules.isRoundTeam(team)) or Rules.canHitPracticeTarget(team)) then
+		return
+	end
+	if player:GetAttribute("Downed") then
+		return
+	end
+	local character, _, root = Combat.aliveCharacter(player)
+	if not character then
+		return
+	end
+	local tool = character:FindFirstChild(weaponName)
+	if not (tool and tool:IsA("Tool")) then
+		return -- must actually be holding it
+	end
+	-- Swing direction: a flat unit vector from the client, else where the
+	-- character faces. Junk (NaN, huge, straight up) falls back too.
+	local direction = Rules.flatDirection(aim) or Rules.flatDirection(root.CFrame.LookVector)
+	if not direction then
+		return
+	end
+
+	local state = meleeState[player]
+	if not state or state.weapon ~= weaponName or state.character ~= character then
+		-- New weapon or new life: the combo starts fresh.
+		state = { weapon = weaponName, character = character, swing = 0, combo = nil }
+		meleeState[player] = state
+	end
+	local now = os.clock()
+	local noCooldowns = DevMode.flags.NoCooldowns
+	if not noCooldowns and not MeleeRules.canSwing(state.combo, now) then
+		return -- too early: ignored, the combo carries on
+	end
+
+	-- Progression: the weapon's rolled bonus stat and the Fire Rate skill
+	-- (which speeds up swings the same way it speeds up shots).
+	local mult = ProgressionRules.applyWeaponBonus({ Damage = 1, Range = 1, Cooldown = 1 },
+		PlayerData.weaponBonus(player, weaponName), Combat.skillUses(player, "FireRate"))
+	local stepIndex = MeleeRules.nextStep(state.combo, #def.Combo, now)
+	local step = MeleeRules.scaleStep(def.Combo[stepIndex], mult.Damage, mult.Range, 1 / mult.Cooldown)
+	state.combo = MeleeRules.afterSwing(stepIndex, now, step.Cooldown, def.ComboReset)
+	state.swing += 1
+	for _, handler in Combat.firedHandlers do
+		handler(player) -- e.g. Sprint stops sprinting for a moment, as for a shot
+	end
+	PlayerData.addSkillUses(player, "FireRate", 1) -- capped per round in PlayerData
+
+	-- Visual only: every client plays the swing (animation or placeholder).
+	local skin = CosmeticEffects.weaponSkin(player)
+	Remotes.MeleeSwing:FireAllClients(player, weaponName, stepIndex, direction, {
+		WindUp = step.WindUp,
+		Active = step.Active,
+		Recovery = step.Recovery,
+		Reach = step.Reach,
+		Arc = step.Arc,
+		Finisher = stepIndex == #def.Combo,
+		Color = if skin then skin.Color else def.SlashColor,
+	})
+	task.spawn(runSwing, player, character, root, weaponName, state.swing, step, direction)
+end
+
 function Combat.start()
 	Remotes.FireWeapon.OnServerEvent:Connect(onFireWeapon)
+	Remotes.SwingWeapon.OnServerEvent:Connect(onSwingWeapon)
 	Players.PlayerRemoving:Connect(function(player)
 		lastFired[player] = nil
 		Combat.movementExcuse[player] = nil
+		meleeState[player] = nil
 		Combat.damageBoost[player] = nil
 		Combat.lastAttacker[player] = nil
 	end)

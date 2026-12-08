@@ -63,22 +63,31 @@ end
 -- Is a target inside the swing? Everything is flat (X/Z), in studs.
 -- (ox, oz) = attacker position, (fx, fz) = unit direction of the swing,
 -- (tx, tz) = target position, `arc` = full width in degrees (360 = all
--- around). The target's body radius is added to the reach, and anything
--- touching the attacker always counts.
-function MeleeRules.inSwing(ox: number, oz: number, fx: number, fz: number, tx: number, tz: number, reach: number, arc: number): boolean
+-- around). `bodyRadius` = how wide the target is (default BODY_RADIUS;
+-- a big boss is wider): it is added to the reach, and anything touching
+-- the attacker always counts.
+function MeleeRules.inSwing(ox: number, oz: number, fx: number, fz: number, tx: number, tz: number, reach: number, arc: number, bodyRadius: number?): boolean
+	local body = math.max(bodyRadius or MeleeRules.BODY_RADIUS, MeleeRules.BODY_RADIUS)
 	local dx, dz = tx - ox, tz - oz
 	local distance = math.sqrt(dx * dx + dz * dz)
-	if distance > reach + MeleeRules.BODY_RADIUS then
+	if distance > reach + body then
 		return false
 	end
-	if distance <= MeleeRules.BODY_RADIUS or arc >= 360 then
+	if distance <= body or arc >= 360 then
 		return true
 	end
 	local cosAngle = (dx * fx + dz * fz) / distance
 	-- Widen the arc a little for close targets (their body is wide).
-	local widen = math.deg(math.asin(math.min(1, MeleeRules.BODY_RADIUS / distance)))
+	local widen = math.deg(math.asin(math.min(1, body / distance)))
 	local limit = math.cos(math.rad(math.min(180, arc / 2 + widen)))
 	return cosAngle >= limit
+end
+
+-- How wide a target is for inSwing, from its bounding box size (studs),
+-- capped so a huge model can't be hit from across the arena.
+MeleeRules.MAX_BODY_RADIUS = 10
+function MeleeRules.bodyRadius(sizeX: number, sizeZ: number): number
+	return math.clamp(math.max(sizeX, sizeZ) / 2, MeleeRules.BODY_RADIUS, MeleeRules.MAX_BODY_RADIUS)
 end
 
 -- Total seconds a step's animation lasts.
