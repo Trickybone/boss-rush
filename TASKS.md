@@ -55,12 +55,13 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
   build those permanently in Studio with the names `Spawn`, `Leaderboard` and
   a ProximityPrompt `ShopPrompt`, so they can be arranged by hand.
 
-- [ ] **Ranged weapon redesign, Stage 3: test the Blaster model** (Studio, then You)
-  Import `assets/weapons/Blaster.fbx` into `ServerStorage.WeaponModels` by
-  following `WEAPON_MODELS.md`, then playtest: the Blaster in hand from third
-  person, amber bolts, muzzle flash at the bell, impact sparks, a weapon skin.
-  After the owner approves it, Stage 4 does the other 9 weapons the same way.
-  Code is on branch `ranged-weapon-reskin`.
+- [ ] **Ranged weapon redesign: import and test the 10 models** (Studio, then You)
+  Import every `assets/weapons/<Weapon>.fbx` into `ServerStorage.WeaponModels`,
+  following `WEAPON_MODELS.md` (sizes, Muzzle positions, colours, Skinnable
+  parts). Then playtest each weapon in third person: the model in hand, the
+  new shot effects (bolts, beams, lightning, rocket trail, muzzle flash,
+  impact sparks), the Mythic aura, and a weapon skin. The code and models
+  are on branch `ranged-weapon-reskin`.
 
 ## Before publishing
 
