@@ -171,6 +171,59 @@ Files: `animation/Warlock.blend` (made by `tools/blender/author_warlock.py`),
 exports in `animation/export/Warlock/` (gitignored, regenerate with
 `export_actions.py -- --out animation/export/Warlock`).
 
+## Known import pitfalls
+
+**The first Studio import (Animation Editor > Import > From File) of `Brute_Spawn`
+and `Brute_Charge` showed three faults that Blender's own re-import hid.** Roblox
+reads the FBX's raw numbers; Blender silently corrects units and axes when it
+re-imports, so the old verify step passed a file Roblox saw as broken:
+
+1. **100x scale.** Blender writes "1 unit = 1 m" as centimetres and scales the
+   armature node by 100; Roblox applied that 100 as is (Spawn's 14 stud fall
+   became about 1400).
+2. **An extra top-level pose named `R15_Boss_Rig`** turned (90, 0, 180), with
+   `LowerTorso` hanging under it. Blender's Z-up to Y-up conversion turns the
+   armature node by -90 degrees about X.
+3. **Limbs about 170-180 degrees off.** Blender bones point along their length,
+   so every hanging limb has a 180 degree rest rotation in the file, and
+   Roblox read the raw rotations as the joint rotations.
+
+**The fix (in `export_actions.py`):** every action is copied onto a temporary
+*export rig* (`build_export_rig`, `bake_export_action`) before it is exported.
+It has the same bone names and hierarchy, but sits in Roblox's frame: Y up, -Z
+forward, every bone pointing the same way (so every rest rotation is zero) and
+the armature object turned +90 degrees so Blender's own -90 cancels out and the
+armature node in the file is the identity. The motion is copied frame by frame
+(one key per frame, rotations converted to Roblox axes); the authored rig and
+the `.blend` files are never changed. Scale: the scene is switched to "1 unit =
+1 cm" during the export so the file holds plain stud values with scale 1 on every
+node and a unit factor of 1 (the old file had factor 1 too, which Roblox clearly
+ignored). Settings that changed: the export object, `apply_unit_scale` /
+`FBX_SCALE_NONE` now run with `scale_length = 0.01`, and the animation comes from
+the export rig. Unchanged: `axis_forward -Z`, `axis_up Y`, no leaf bones, bake
+every frame, armature only.
+
+**What `verify_fbx.py` now checks in the raw file** (new reader: `fbx_raw.py`,
+no Blender needed): unit factor, up axis Y, exactly one node above the skeleton
+(the armature node) and it is neutral (no move, turn or scale), `HumanoidRootPart`
+under it and the R15 tree below, every node has scale 1, every bone's raw rotation
+at the first frame equals the authored pose, and `LowerTorso`'s biggest raw
+displacement equals the animation's (within 0.05 studs, and never over 20).
+Run it on an old file to see it fail: it reports the -90 degree / scale 100 node.
+
+**Not checkable without Studio, so re-import `Brute_Spawn` first and look at:**
+`LowerTorso` position at frame 1 (should be about 14 studs up), no pose called
+`R15_Boss_Rig`, `LowerTorso` directly under `HumanoidRootPart`, and limb
+rotations small (not 170-180). Two things could still differ:
+
+- The rest offsets between bones are stored as translations in the file
+  (for example `UpperTorso` 0.2 studs above `LowerTorso`). If Studio shows those
+  as pose positions on joints other than `LowerTorso`, tell me: that would need a
+  different export.
+- If positions are still wrong by a constant factor, export with `--fbx-units`
+  (Roblox's documented "FBX Unit Scale": the file then says 100 cm per unit) and
+  compare.
+
 ## Daily use
 
 All commands from the repo folder. Use `--factory-startup` so Blender doesn't
