@@ -432,6 +432,8 @@ local function buildPanel(gui: ScreenGui)
 			previewHUD = CombatHUD.new()
 		end
 		hudButton.Text = `Combat HUD preview: {onOff(previewHUD)}`
+		-- Green while on, like the other ON/OFF buttons.
+		hudButton.BackgroundColor3 = if previewHUD then Color3.fromRGB(40, 130, 70) else Color3.fromRGB(55, 55, 65)
 	end)
 
 	local busy = false

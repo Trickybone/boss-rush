@@ -39,6 +39,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Rules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CombatHUDRules"))
+local Theme = require(script.Parent.Theme)
 
 ----------------------------------------------------------------------------
 -- Look
@@ -251,8 +252,11 @@ function CombatHUD.new(parent: Instance?): CombatHUD
 		IgnoreGuiInset = true, -- use the whole screen; we dodge Roblox's top bar ourselves
 		ResetOnSpawn = false, -- keep it when the character respawns
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = 2,
+		DisplayOrder = Theme.Layer.HUD + 1, -- just above the current HUD
 	})
+	-- Ignore Roblox's top bar (we dodge it ourselves in `layout`), but stay
+	-- clear of phone notches and rounded corners.
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	self.gui = gui
 
 	-- One UIScale per zone, all set together by `layout` below.
@@ -583,6 +587,15 @@ function CombatHUD.new(parent: Instance?): CombatHUD
 			topBar = GuiService:GetGuiInset().Y
 		end
 		match.Position = UDim2.new(40 / 1600, 0, 0, math.max(screen.Y * 33 / 900, topBar + 8))
+
+		-- The boss bar is centred. On a narrow screen it can reach the
+		-- top-bar buttons on either side; then it moves down below them.
+		local inset = GuiService.TopbarInset
+		local halfWidth = boss.Size.X.Offset * scale / 2
+		local left, right = screen.X / 2 - halfWidth, screen.X / 2 + halfWidth
+		local clashes = inset.Width > 0 and (left < inset.Min.X or right > inset.Max.X)
+		local bossY = screen.Y * 28 / 900
+		boss.Position = UDim2.new(0.5, 0, 0, if clashes then math.max(bossY, topBar + 8) else bossY)
 	end
 	table.insert(self._connections, gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout))
 	table.insert(self._connections, GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(layout))
@@ -647,12 +660,15 @@ function CombatHUD.UpdateBossHP(self: CombatHUD, current: number, max: number, p
 	local fraction = Rules.fraction(hp, hpMax)
 
 	self._bossFill.Size = UDim2.fromScale(fraction, 1)
-	if self._bossFraction == nil or fraction >= self._trailFraction then
+	local previous = self._bossFraction
+	if previous == nil or fraction > previous then
 		-- First value, or the boss healed: no trail to show.
 		self:_setTrail(fraction, false)
-	elseif fraction < (self._bossFraction :: number) then
+	elseif fraction < previous then
+		-- A hit: the trail waits, then slides down to the fill.
 		self:_setTrail(fraction, true)
 	end
+	-- Same HP as before (e.g. only "enraged" changed): leave the trail alone.
 	self._bossFraction = fraction
 	self._bossHPText.Text = Rules.track(`{Rules.formatNumber(hp)} / {Rules.formatNumber(hpMax)}`)
 

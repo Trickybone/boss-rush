@@ -22,7 +22,7 @@ time, and ask for a screenshot when unsure where something is in Studio's UI
 |---|---|---|
 | `src/server` | ServerScriptService.Server | `RoundManager` (round loop), `Arenas` + `ArenaVote` (arenas, map vote), `Combat` (hits, damage, stats), `BossAbilities`, `Effects` (visuals + world sounds), `Gadgets` (Utility slot gadgets), `PlayerData` (DataStore, weapon and cosmetics shop, progression: EXP, skills, weapon bonuses, mastery, daily reward), `Skills` (Move Speed and Health Regen skills), `CosmeticEffects` (shows equipped cosmetics), `Lobby`, `Queue` (Queue Box: who is standing in the map's `QueueZone`, so only they play the next round), `MovementCheck` (light anti-cheat: teleports, leaving the arena), `Sprint` (fighter sprint: stamina, server-checked), `DevMode` (dev tools, server-checked), `DevNpc` (dev solo NPC boss / attacking dummy and their AI). Round features: `RoundStats` (damage meter, end-of-round stats, MVP, points), `Buffs` (damage/speed boosts), `LastHuman`, `Revive` (downed players), `Callouts`, `Hazards` (arena hazards), `SupplyDrops` |
 | `src/client` | StarterPlayerScripts.Client | `HUD`, `WeaponInput`, `GadgetInput` (gadget button, G key, blind flash), `GadgetShop` (shop's Utility rows), `BossControls`, `Spectate`, `Movement`, `Sprint` (Shift/L3/phone button, eases speed, stamina bar), `Loadout` (shop), `MenuTiles` (lobby tile menu + points counter, lobby only), `MenuPads` (lobby pads open the same screens), `MenuActions` (screens register how to open), `UI/` (Theme, Components, MenuIcons), `Profile` (level, skills, mastery, titles; progress notes), `ArenaVote` (vote screen), `Feedback` (hit markers, kill feed), `Music`, `SoundPlayer`, `DevPanel`, `DamageMeter`, `RoundStatsScreen`, `CalloutWheel` (hold Q), `ReviveUI`, `Enrage` (screen shake), `QueueBoard` (sign above the Queue Box) |
-| `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Gadgets`, `Rarities`, `Cosmetics`, `Sounds`, `Bosses/*`, `Progression` (levels, skills, bonus stats, daily rewards: data), `Rules` + `ProgressionRules` + `MenuRules` (pure maths), `Callouts`, `Hazards`, `SupplyDrops` (round-feature data), `QueueRules` (pure Queue Box maths) |
+| `src/shared` | ReplicatedStorage.Shared | `Config`, `Weapons`, `Gadgets`, `Rarities`, `Cosmetics`, `Sounds`, `Bosses/*`, `Progression` (levels, skills, bonus stats, daily rewards: data), `Rules` + `ProgressionRules` + `MenuRules` + `CombatHUDRules` (pure maths), `Callouts`, `Hazards`, `SupplyDrops` (round-feature data), `QueueRules` (pure Queue Box maths) |
 | `src/character` | StarterCharacterScripts | disables health regen |
 
 Each `init.*.luau` is the entry point; sibling files are ModuleScripts with a
@@ -123,6 +123,9 @@ Two reusable agents live in `.claude/agents/`. Any session can call them
   - `tests/data.spec.luau` checks every weapon, rarity, boss and sound data
     file has the fields the scripts need (a new boss is checked automatically;
     ability Kinds are read from `BossAbilities.luau`).
+  - `tests/combathud.spec.luau` tests `src/shared/CombatHUDRules.luau`
+    (number/time formatting, bar fractions, phase lines, screen scale) for
+    the stand-alone `src/client/UI/CombatHUD.luau` (preview: DEV panel).
   - `tests/cosmetics.spec.luau` checks every cosmetic in `Cosmetics.luau`
     (fields, no stat fields, known boss and sound) and the cosmetic rules
     (saving, buying, equipping).
