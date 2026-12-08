@@ -48,20 +48,18 @@ function WeaponFX.tracer(visual: any?, start: Vector3, finish: Vector3, color: C
 	end
 
 	if style == "Bolt" and distance > tracer.Length then
-		-- A short slug that flies from the barrel to the hit point.
-		local length = tracer.Length
-		local direction = (finish - start).Unit
-		local bolt = Effects.part(color, lifetime)
-		if material then
-			bolt.Material = material
+		-- A faint thin streak with a bright slug at the target end. Both
+		-- stay still (a server tween would only jump in a few steps).
+		local slugStart = finish - (finish - start).Unit * tracer.Length
+		local streak = stick(start, slugStart, width * 0.35, color, material, lifetime)
+		if streak then
+			streak.Transparency = 0.55
+			streak.Parent = workspace
 		end
-		bolt.Size = Vector3.new(width, width, length)
-		bolt.CFrame = CFrame.lookAt(start, finish) * CFrame.new(0, 0, -length / 2)
-		bolt.Parent = workspace
-		local last = finish - direction * (length / 2)
-		TweenService:Create(bolt, TweenInfo.new(lifetime, Enum.EasingStyle.Linear), {
-			CFrame = CFrame.lookAt(last, last + direction),
-		}):Play()
+		local slug = stick(slugStart, finish, width, color, material, lifetime)
+		if slug then
+			slug.Parent = workspace
+		end
 	elseif style == "Beam" then
 		-- A thick beam that narrows and fades out.
 		local beam = stick(start, finish, width, color, material, lifetime)

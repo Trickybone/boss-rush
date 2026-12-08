@@ -8,15 +8,17 @@
 --
 -- Theme    the model's colours (also for whoever builds it; see
 --          WEAPON_MODELS.md): Body = main colour, Trim = metal details,
---          Glow = glowing parts. Aura and the muzzle light use Glow
---          unless a weapon skin recolours the shots.
+--          Glow = glowing parts (keep it close to the shot colour in
+--          Weapons.luau). The Aura uses Glow; flashes, impacts and trails
+--          use the shot colour, so a weapon skin recolours them too.
 -- Tracer   the shot line (Hitscan and Heal weapons):
 --   Style      "Line"      a thin flash of light (the old look)
---              "Bolt"      a short glowing slug that zips to the target
+--              "Bolt"      a bright slug at the target end of a faint
+--                          streak (a fast energy bolt)
 --              "Beam"      a thick beam that fades and narrows
 --              "Lightning" a jagged bolt in Segments pieces
 --   Width      thickness in studs
---   Lifetime   seconds it stays (a Bolt spends it flying to the target)
+--   Lifetime   seconds it stays
 --   Length     (Bolt) slug length in studs
 --   Segments   (Lightning) number of jagged pieces
 --   Jitter     (Lightning) how far each bend strays, in studs

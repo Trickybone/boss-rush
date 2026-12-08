@@ -25,7 +25,7 @@ local Weapons = {
 		Damage = 12,
 		Cooldown = 0.25,
 		Range = 300,
-		TracerColor = Color3.fromRGB(255, 220, 80),
+		TracerColor = Color3.fromRGB(255, 190, 70), -- amber, like its rune crystal
 	},
 	SMG = {
 		Rarity = "Common",
