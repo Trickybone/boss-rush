@@ -14,6 +14,7 @@ local Effects = require(script.Parent.Effects)
 local DevMode = require(script.Parent.DevMode)
 local PlayerData = require(script.Parent.PlayerData)
 local CosmeticEffects = require(script.Parent.CosmeticEffects)
+local WeaponFX = require(script.Parent.WeaponFX)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local Combat = {}
@@ -169,6 +170,7 @@ function Combat.makeWeaponTool(owner: Player, name: string, tip: string): Tool
 	tool.RequiresHandle = true
 	tool.Grip = CFrame.identity
 	CosmeticEffects.skinTool(owner, tool)
+	WeaponFX.addAura(name, handle) -- Mythic flair (WeaponVisuals.luau), looks only
 	return tool
 end
 
@@ -459,7 +461,8 @@ local function shotSkin(player: Player, def): any?
 end
 
 -- Instant rays from the head toward the aim point (Hitscan and Heal kinds).
-local function fireHitscan(player: Player, character: Model, root: BasePart, def, target: Vector3, muzzle: Vector3?)
+-- `visual` is the weapon's WeaponVisuals.luau entry (nil = the plain look).
+local function fireHitscan(player: Player, character: Model, root: BasePart, def, target: Vector3, muzzle: Vector3?, visual: any?)
 	-- From the validated root, not the client-owned Head (same as fireProjectile).
 	local origin = root.Position + Vector3.new(0, 1.5 * character:GetScale(), 0) -- scaled bosses shoot from higher up
 	local offset = target - origin
@@ -468,6 +471,9 @@ local function fireHitscan(player: Player, character: Model, root: BasePart, def
 	end
 	local aim = offset.Unit
 	local skin = shotSkin(player, def)
+	local color = if skin then skin.Color else def.TracerColor
+	-- Without a Muzzle the flash sits a little in front of the face.
+	WeaponFX.flash(visual, muzzle or origin + aim * 2, color)
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -488,18 +494,11 @@ local function fireHitscan(player: Player, character: Model, root: BasePart, def
 
 		-- Tracer so everyone can see the shot. It starts at the gun's muzzle
 		-- when there is one (looks only; the ray above started at the head).
-		local start = muzzle or origin
-		local length = (hitPosition - start).Magnitude
-		if length < 0.1 then
-			continue -- the target is right at the muzzle: nothing to draw
+		-- WeaponFX draws nothing when the target is right at the muzzle.
+		WeaponFX.tracer(visual, muzzle or origin, hitPosition, color, if skin then skin.Material else nil)
+		if result then
+			WeaponFX.impact(visual, hitPosition, color)
 		end
-		local tracer = Effects.part(if skin then skin.Color else def.TracerColor, 0.06)
-		if skin then
-			tracer.Material = skin.Material
-		end
-		tracer.Size = Vector3.new(0.15, 0.15, length)
-		tracer.CFrame = CFrame.lookAt(start, hitPosition) * CFrame.new(0, 0, -length / 2)
-		tracer.Parent = workspace
 	end
 end
 
@@ -513,7 +512,8 @@ local function fireMelee(player: Player, character: Model, root: BasePart, def)
 end
 
 -- A ball that flies in a straight line and explodes on the first thing it hits.
-local function fireProjectile(player: Player, character: Model, root: BasePart, def, target: Vector3, muzzle: Vector3?)
+-- `visual` is the weapon's WeaponVisuals.luau entry (nil = the plain ball).
+local function fireProjectile(player: Player, character: Model, root: BasePart, def, target: Vector3, muzzle: Vector3?, visual: any?)
 	local origin = root.Position + Vector3.new(0, 1.5, 0)
 	local offset = target - origin
 	if offset.Magnitude < 0.1 then
@@ -532,6 +532,8 @@ local function fireProjectile(player: Player, character: Model, root: BasePart, 
 	-- The ball first appears at the muzzle (looks only); the flight below
 	-- is still computed from `origin`.
 	ball.Position = muzzle or origin
+	WeaponFX.styleProjectile(visual, ball, color, direction)
+	WeaponFX.flash(visual, muzzle or origin + direction * 2, color)
 	ball.Parent = workspace
 
 	local params = RaycastParams.new()
@@ -663,13 +665,15 @@ local function onFireWeapon(player: Player, weaponName: unknown, target: unknown
 		Effects.sound(weaponName, root.Position)
 	end
 
+	-- How a fighter's shots look (boss attacks keep the plain look).
+	local visual = if player == Combat.bossPlayer then nil else WeaponFX.visualFor(weaponName)
 	if def.Kind == "Melee" then
 		fireMelee(player, character, root, def)
 	elseif Combat.isPosition(target) then
 		if def.Kind == "Hitscan" or def.Kind == "Heal" then
-			fireHitscan(player, character, root, def, target :: Vector3, muzzlePosition(tool, root))
+			fireHitscan(player, character, root, def, target :: Vector3, muzzlePosition(tool, root), visual)
 		elseif def.Kind == "Projectile" then
-			fireProjectile(player, character, root, def, target :: Vector3, muzzlePosition(tool, root))
+			fireProjectile(player, character, root, def, target :: Vector3, muzzlePosition(tool, root), visual)
 		end
 	end
 end
