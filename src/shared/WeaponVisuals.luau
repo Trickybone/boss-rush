@@ -50,7 +50,7 @@ local WeaponVisuals = {
 	},
 	-- Hornet repeater: a compact twin-barrel gun with a spinning drum of
 	-- magenta crystals. Thin needle shots and tiny flashes (it fires fast,
-	-- so no flash light).
+	-- so no flash light and no impact spark: fewer parts per second).
 	SMG = {
 		Theme = {
 			Body = Color3.fromRGB(55, 58, 68), -- gunmetal
@@ -59,7 +59,6 @@ local WeaponVisuals = {
 		},
 		Tracer = { Style = "Line", Width = 0.1, Lifetime = 0.05 },
 		Muzzle = { Size = 0.5, Light = 0 },
-		Impact = { Size = 0.4 },
 	},
 	-- Dragonmaw: a heavy shotgun whose muzzle is a dragon's open jaw.
 	-- A big ember flash and short pellet streaks.
@@ -142,7 +141,8 @@ local WeaponVisuals = {
 		Aura = { Light = 8, Rate = 10 },
 	},
 	-- Thunder gun: storm-grey and gold with lightning prongs. Jagged
-	-- lightning (it fires very fast, so a small flash with no light).
+	-- lightning only: it fires very fast, so no muzzle flash (fewer parts
+	-- per second; the Aura already makes it stand out).
 	Stormbreaker = {
 		Theme = {
 			Body = Color3.fromRGB(55, 60, 75), -- storm grey
@@ -150,7 +150,6 @@ local WeaponVisuals = {
 			Glow = Color3.fromRGB(180, 210, 255), -- lightning
 		},
 		Tracer = { Style = "Lightning", Width = 0.18, Lifetime = 0.07, Segments = 3, Jitter = 1.2 },
-		Muzzle = { Size = 0.7, Light = 0 },
 		Aura = { Light = 8, Rate = 12 },
 	},
 	-- Holy emitter: white and gold with floating shield-shaped wings.
