@@ -414,6 +414,26 @@ local function buildPanel(gui: ScreenGui)
 		lookButton.Text = `Look: {Theme.current()}`
 	end)
 
+	-- Preview the new Combat HUD (UI/CombatHUD) with its placeholder values.
+	-- It isn't hooked up to the game yet, so it only appears from here.
+	-- Client-only and just for looking, so no server check needed.
+	local CombatHUD = require(script.Parent.UI.CombatHUD)
+	local previewHUD: CombatHUD.CombatHUD? = nil
+	local hudButton = Components.button(list, "Combat HUD preview: OFF", {
+		size = UDim2.new(1, -8, 0, Responsive.tapSize(32)),
+		style = "body",
+	})
+	hudButton.LayoutOrder = 0
+	hudButton.Activated:Connect(function()
+		if previewHUD then
+			previewHUD:Destroy()
+			previewHUD = nil
+		else
+			previewHUD = CombatHUD.new()
+		end
+		hudButton.Text = `Combat HUD preview: {onOff(previewHUD)}`
+	end)
+
 	local busy = false
 	local markLoadout: (() -> ())? = nil
 	-- One command at a time; the server's reply goes in the status line.
