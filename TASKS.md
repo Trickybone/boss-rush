@@ -49,6 +49,10 @@ agent connected to Roblox Studio through MCP), or **You** (the owner).
   needs the emulator check below.
   Use Studio's device emulator (phone) and check that the shop, ability
   buttons, shooting and HUD all fit and work by touch. Fix overlaps.
+- [ ] **Lobby rebuild: floating island** (Studio) milestones 1-2
+  [ready for review: lobby-rebuild]. New island at x=-1000 next to the old
+  lobby (terrain, plaza, fountain, fortress, portal + QueueZone, bridges,
+  build pads). Milestones 3-6 to do: see `lobby/README.md`.
 - [x] **Custom lobby** (Studio) (done: the owner's lobby is furnished at runtime)
   The owner's `Lobby` model is kept and furnished at runtime by
   `src/server/Lobby.luau` (shop, leaderboard, lights, decorations). Optional:
