@@ -11,6 +11,12 @@
         "FireWeapon": {
           "$className": "RemoteEvent"
         },
+        "SwingWeapon": {
+          "$className": "RemoteEvent"
+        },
+        "MeleeSwing": {
+          "$className": "RemoteEvent"
+        },
         "Announce": {
           "$className": "RemoteEvent"
         },

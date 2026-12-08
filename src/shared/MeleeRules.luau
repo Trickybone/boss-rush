@@ -1,0 +1,89 @@
+-- Pure maths and checks for fighter melee weapons (Kind "MeleeCombo" in
+-- Weapons.luau). No services or Instances, so tests/melee.spec.luau can
+-- test it. Combat.luau (server) calls these; the client uses a few to
+-- guess when it may swing again.
+
+local MeleeRules = {}
+
+-- A step's times are checked with a little slack so network jitter doesn't
+-- throw away an honest swing (same idea as the 0.9 on ranged cooldowns).
+MeleeRules.TIMING_SLACK = 0.9
+-- A target's body is about this wide (studs from its centre): its edge
+-- counts as in reach.
+MeleeRules.BODY_RADIUS = 2
+
+export type State = {
+	step: number, -- the combo step used by the last swing
+	nextAllowed: number, -- earliest time (os.clock) the next swing may start
+	comboExpires: number, -- after this time the combo restarts at step 1
+}
+
+-- Which combo step the next swing is: one more than last time if the
+-- combo is still alive, otherwise 1. `steps` = how many steps the weapon has.
+function MeleeRules.nextStep(state: State?, steps: number, now: number): number
+	if state == nil or now > state.comboExpires or state.step >= steps then
+		return 1
+	end
+	return state.step + 1
+end
+
+-- May a swing start now? (Too-early swings are simply ignored.)
+function MeleeRules.canSwing(state: State?, now: number): boolean
+	return state == nil or now >= state.nextAllowed
+end
+
+-- The state after a swing of `step` starting at `now`. `cooldown` and
+-- `comboReset` are in seconds (already speed-adjusted by the caller).
+function MeleeRules.afterSwing(step: number, now: number, cooldown: number, comboReset: number): State
+	local nextAllowed = now + cooldown * MeleeRules.TIMING_SLACK
+	return { step = step, nextAllowed = nextAllowed, comboExpires = now + cooldown + comboReset }
+end
+
+-- One step of a weapon's combo with bonuses applied. Multipliers: damage
+-- and reach scale with the weapon's Damage / Range bonus, `speed` (1 =
+-- normal, 1.2 = 20% faster) shortens all the times.
+export type Step = {
+	Damage: number, Reach: number, Arc: number, WindUp: number, Active: number,
+	Recovery: number, Cooldown: number, Knockback: number, Lunge: number,
+}
+function MeleeRules.scaleStep(step: any, damageMult: number, reachMult: number, speed: number): Step
+	return {
+		Damage = step.Damage * damageMult,
+		Reach = step.Reach * reachMult,
+		Arc = step.Arc,
+		WindUp = step.WindUp / speed,
+		Active = step.Active / speed,
+		Recovery = step.Recovery / speed,
+		Cooldown = step.Cooldown / speed,
+		Knockback = step.Knockback or 0,
+		Lunge = step.Lunge or 0,
+	}
+end
+
+-- Is a target inside the swing? Everything is flat (X/Z), in studs.
+-- (ox, oz) = attacker position, (fx, fz) = unit direction of the swing,
+-- (tx, tz) = target position, `arc` = full width in degrees (360 = all
+-- around). The target's body radius is added to the reach, and anything
+-- touching the attacker always counts.
+function MeleeRules.inSwing(ox: number, oz: number, fx: number, fz: number, tx: number, tz: number, reach: number, arc: number): boolean
+	local dx, dz = tx - ox, tz - oz
+	local distance = math.sqrt(dx * dx + dz * dz)
+	if distance > reach + MeleeRules.BODY_RADIUS then
+		return false
+	end
+	if distance <= MeleeRules.BODY_RADIUS or arc >= 360 then
+		return true
+	end
+	local cosAngle = (dx * fx + dz * fz) / distance
+	-- Widen the arc a little for close targets (their body is wide).
+	local widen = math.deg(math.asin(math.min(1, MeleeRules.BODY_RADIUS / distance)))
+	local limit = math.cos(math.rad(math.min(180, arc / 2 + widen)))
+	return cosAngle >= limit
+end
+
+-- Total seconds a step's animation lasts.
+function MeleeRules.duration(step: { WindUp: number, Active: number, Recovery: number }): number
+	return step.WindUp + step.Active + step.Recovery
+end
+
+return MeleeRules

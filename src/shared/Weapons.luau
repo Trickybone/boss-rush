@@ -6,6 +6,8 @@
 --   Heal       like Hitscan, but heals teammates it hits (Heal) and does
 --              Damage to the boss.
 --   Projectile a flying ball that explodes (Radius) on impact.
+--   MeleeCombo a close-range weapon swung with each click. It has no
+--              Damage/Cooldown/Range of its own: see the Combo list below.
 --
 -- DropOnly = true: never shown in the shop and can't be bought or saved; the
 -- weapon is only handed out by a supply crate (Shared/SupplyDrops.luau) and
@@ -15,6 +17,23 @@
 -- Rarity must be one of the tiers in Rarities.luau, which also sets the
 -- shop price (add Price = 123 to a weapon to override it). Order =
 -- position in the shop.
+--
+-- MeleeCombo fields (all numbers are used by the server, none are hardcoded):
+--   Combo       the steps, in order; clicking repeatedly walks through
+--               them, and the last step is the heavy finisher. Per step:
+--     Damage      damage to each enemy hit (once per swing)
+--     Reach       studs in front of you the blade reaches
+--     Arc         width of the swing in degrees (360 = all around)
+--     WindUp      seconds from the click until the hit lands
+--     Active      seconds the hit zone stays live after the wind-up
+--     Recovery    seconds the swing animation takes to finish
+--     Cooldown    seconds from this swing's start until the next may start
+--                 (at least WindUp + Active + Recovery)
+--     Knockback   push speed on a hit enemy (0 = none)
+--     Lunge       forward dash speed the swing gives you (0 = none)
+--   ComboReset  seconds after the cooldown ends before the combo starts over
+--   SlashColor  colour of the placeholder slash (a weapon skin overrides it)
+-- Models and animations plug in later: see MeleeAnimations.luau.
 
 local Weapons = {
 	Blaster = {
@@ -135,6 +154,48 @@ local Weapons = {
 		Cooldown = 0.15,
 		Range = 160,
 		TracerColor = Color3.fromRGB(255, 220, 120),
+	},
+
+	-- Melee weapons -----------------------------------------------------------
+	Runeblade = {
+		Rarity = "Epic",
+		Order = 8,
+		Description = "Slow greatsword. Two wide swings, then a crushing finisher.",
+		Kind = "MeleeCombo",
+		ComboReset = 0.9,
+		SlashColor = Color3.fromRGB(170, 90, 255),
+		Combo = {
+			{ Damage = 32, Reach = 9, Arc = 120, WindUp = 0.30, Active = 0.12, Recovery = 0.28, Cooldown = 0.70, Knockback = 20, Lunge = 6 },
+			{ Damage = 34, Reach = 9, Arc = 140, WindUp = 0.30, Active = 0.12, Recovery = 0.30, Cooldown = 0.72, Knockback = 20, Lunge = 6 },
+			{ Damage = 70, Reach = 11, Arc = 180, WindUp = 0.55, Active = 0.15, Recovery = 0.60, Cooldown = 1.30, Knockback = 45, Lunge = 10 },
+		},
+	},
+	["Twin Fangs"] = {
+		Rarity = "Rare",
+		Order = 9,
+		Description = "Fast daggers. Three quick stabs, then a lunging finisher.",
+		Kind = "MeleeCombo",
+		ComboReset = 0.6,
+		SlashColor = Color3.fromRGB(120, 230, 200),
+		Combo = {
+			{ Damage = 11, Reach = 6, Arc = 90, WindUp = 0.08, Active = 0.08, Recovery = 0.10, Cooldown = 0.26, Knockback = 0, Lunge = 8 },
+			{ Damage = 11, Reach = 6, Arc = 90, WindUp = 0.08, Active = 0.08, Recovery = 0.10, Cooldown = 0.26, Knockback = 0, Lunge = 8 },
+			{ Damage = 11, Reach = 6, Arc = 90, WindUp = 0.08, Active = 0.08, Recovery = 0.10, Cooldown = 0.26, Knockback = 0, Lunge = 8 },
+			{ Damage = 30, Reach = 7, Arc = 100, WindUp = 0.20, Active = 0.10, Recovery = 0.35, Cooldown = 0.65, Knockback = 15, Lunge = 16 },
+		},
+	},
+	["Moonlit Katana"] = {
+		Rarity = "Legendary",
+		Order = 10,
+		Description = "Balanced blade with long reach. Two slashes, then a piercing finisher.",
+		Kind = "MeleeCombo",
+		ComboReset = 0.7,
+		SlashColor = Color3.fromRGB(190, 215, 255),
+		Combo = {
+			{ Damage = 22, Reach = 12, Arc = 90, WindUp = 0.15, Active = 0.10, Recovery = 0.20, Cooldown = 0.45, Knockback = 8, Lunge = 8 },
+			{ Damage = 24, Reach = 12, Arc = 90, WindUp = 0.15, Active = 0.10, Recovery = 0.20, Cooldown = 0.45, Knockback = 8, Lunge = 8 },
+			{ Damage = 55, Reach = 15, Arc = 70, WindUp = 0.30, Active = 0.12, Recovery = 0.40, Cooldown = 0.85, Knockback = 30, Lunge = 14 },
+		},
 	},
 }
 

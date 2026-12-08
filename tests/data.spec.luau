@@ -13,6 +13,7 @@ local Rarities = game.load("Shared/Rarities")
 local Sounds = game.load("Shared/Sounds")
 local Rules = game.load("Shared/Rules")
 local Bosses = game.loadFolder("Shared/Bosses")
+local MeleeAnimations = game.load("Shared/MeleeAnimations")
 
 -- Ability Kinds the server knows: every `function handlers.X` in
 -- BossAbilities.luau. Read from the source, so a new Kind is picked up
@@ -23,7 +24,7 @@ for kind in string.gmatch(game.readSource("server/BossAbilities.luau"), "functio
 end
 
 -- Weapon Kinds that Combat.luau handles.
-local WEAPON_KINDS = { Hitscan = true, Heal = true, Projectile = true }
+local WEAPON_KINDS = { Hitscan = true, Heal = true, Projectile = true, MeleeCombo = true }
 -- Boss main attack Kinds that Combat.luau handles.
 local ATTACK_KINDS = { Melee = true, Hitscan = true, Projectile = true }
 
@@ -71,12 +72,51 @@ end)
 
 testkit.group("Weapons")
 
+-- A melee weapon's combo: every step has sensible numbers, and the last
+-- (the finisher) hits harder than the first.
+local function checkMelee(name: string, weapon: any)
+	expect.falsy(weapon.DropOnly, `{name} (melee) is bought in the shop`)
+	expect.type(weapon.Combo, "table", `{name}.Combo`)
+	expect.truthy(#weapon.Combo >= 2, `{name}.Combo has at least 2 steps`)
+	expect.positive(weapon.ComboReset, `{name}.ComboReset`)
+	expect.type(weapon.SlashColor, "Color3", `{name}.SlashColor`)
+	for i, step in weapon.Combo do
+		local where = `{name}.Combo[{i}]`
+		for _, field in { "Damage", "Reach", "Arc", "WindUp", "Active", "Recovery", "Cooldown" } do
+			expect.positive(step[field], `{where}.{field}`)
+		end
+		expect.truthy(step.Arc <= 360, `{where}.Arc is at most 360`)
+		expect.truthy(step.Reach <= 20, `{where}.Reach is at most 20 studs (melee, not a gun)`)
+		expect.truthy(step.Cooldown >= step.WindUp + step.Active + step.Recovery - 1e-9,
+			`{where}.Cooldown covers WindUp + Active + Recovery`)
+		for _, field in { "Knockback", "Lunge" } do
+			local value = step[field] or 0
+			expect.truthy(type(value) == "number" and value >= 0 and value <= 60, `{where}.{field} is 0 to 60`)
+		end
+	end
+	local first, last = weapon.Combo[1], weapon.Combo[#weapon.Combo]
+	expect.truthy(last.Damage > first.Damage, `{name}'s finisher hits harder than its first step`)
+	local ids = MeleeAnimations.Ids[name]
+	expect.type(ids, "table", `MeleeAnimations.Ids["{name}"]`)
+	expect.equal(#ids, #weapon.Combo, `MeleeAnimations.Ids["{name}"] has one slot per combo step`)
+	for i, id in ids do
+		expect.type(id, "string", `MeleeAnimations.Ids["{name}"][{i}]`)
+	end
+end
+
 for name, weapon in Weapons do
 	test(name, function()
 		expect.truthy(Rarities[weapon.Rarity], `{name}.Rarity "{weapon.Rarity}" is a tier in Rarities.luau`)
-		expect.truthy(WEAPON_KINDS[weapon.Kind], `{name}.Kind "{weapon.Kind}" is Hitscan, Heal or Projectile`)
+		expect.truthy(WEAPON_KINDS[weapon.Kind], `{name}.Kind "{weapon.Kind}" is Hitscan, Heal, Projectile or MeleeCombo`)
 		expect.type(weapon.Order, "number", `{name}.Order`)
 		expect.type(weapon.Description, "string", `{name}.Description`)
+		if name ~= Config.StarterWeapon then
+			expect.positive(Rules.priceOf(weapon), `{name} price`)
+		end
+		if weapon.Kind == "MeleeCombo" then
+			checkMelee(name, weapon)
+			return
+		end
 		expect.positive(weapon.Damage, `{name}.Damage`)
 		expect.positive(weapon.Cooldown, `{name}.Cooldown`)
 		expect.positive(weapon.Range, `{name}.Range`)
@@ -90,9 +130,6 @@ for name, weapon in Weapons do
 		end
 		if weapon.Pellets ~= nil then
 			expect.positive(weapon.Pellets, `{name}.Pellets`)
-		end
-		if name ~= Config.StarterWeapon then
-			expect.positive(Rules.priceOf(weapon), `{name} price`)
 		end
 	end)
 end
