@@ -69,18 +69,27 @@ SERVER_MAX_LENGTH = {"Smash": ("Smash", "Cooldown")}
 # Per-boss overrides of the tables above: a boss's own animation can need
 # different markers (the Warlock does not roar). Looked up before the shared tables.
 BOSS_REQUIRED_MARKERS = {
+	"Summoner": {
+		"Spawn": ["Appear", "Rise"], "Summon": ["Summon"], "Command": ["Command"], "Attack": ["Release"],
+		"Repel": ["Impact"], "Shadowstep": ["Arrive"],
+	},
 	"Warlock": {
 		"Spawn": ["Appear", "Cast"], "Attack": ["Release"],
 		"Meteor": ["Cast", "Impact"], "Nova": ["Impact"], "Blink": ["Arrive"],
 	},
 }
 BOSS_SERVER_TIMING = {
+	"Summoner": {
+		"Summon": [("Summon", "Raise", "WindUp")],
+		"Repel": [("Impact", "Repel", "WindUp")],
+	},
 	"Warlock": {
 		"Meteor": [("Impact", "Meteor", "Delay")],
 		"Nova": [("Impact", "Nova", "WindUp")],
 	},
 }
 BOSS_SERVER_MAX_LENGTH = {
+	"Summoner": {"Attack": ("Soul Bolt", "Cooldown")},
 	"Warlock": {"Attack": ("Fireball", "Cooldown")},
 }
 NAME_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9]*_[A-Z][A-Za-z0-9]*$")

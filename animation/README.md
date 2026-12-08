@@ -141,12 +141,12 @@ both, so the animation timings do not depend on which branch is merged.
 
 | Requested animation | Game ability | Server timing | Status |
 |---|---|---|---|
-| Summon minions | `Raise` (Q): Kind Summon, WindUp 0.8, Count 3 | minions appear at 0.8 s | batch 3 |
-| Command minions | **no matching ability** (minions follow fixed AI) | none | batch 3: authored as a generic gesture, not tied to anything |
-| Projectile attack | `Soul Bolt` (Projectile, on click, Cooldown 0.7) | Release early, clip within 0.7 s | batch 3 |
-| AoE summoning attack | `Repel` (R): Kind Slam, WindUp 0.6 (a push, not a summon) | impact at 0.6 s | batch 3 |
-| Teleport | `Shadowstep` (E): Kind Blink | instant | batch 3 |
-| Portals | no ability; leave a marker only | none | batch 3 |
+| Summon minions | `Raise` (Q): Kind Summon, WindUp 0.8, Count 3 | minions appear at 0.8 s | **batch 3, done:** `Summoner_Summon` |
+| Command minions | **no matching ability** (minions follow fixed AI) | none | **batch 3, done:** `Summoner_Command`, a gesture not tied to any ability |
+| Projectile attack | `Soul Bolt` (Projectile, on click, Cooldown 0.7) | Release early, clip within 0.7 s | **batch 3, done:** `Summoner_Attack` |
+| AoE summoning attack | `Repel` (R): Kind Slam, WindUp 0.6 (a push, not a summon) | impact at 0.6 s | **batch 3, done:** `Summoner_Repel` |
+| Teleport | `Shadowstep` (E): Kind Blink | instant | **batch 3, done:** `Summoner_Shadowstep` |
+| Portals | no ability; leave a marker only | none | no clip (no ability, no VFX) |
 
 ### Warlock batch 1 timing
 
@@ -223,6 +223,29 @@ rotations small (not 170-180). Two things could still differ:
 - If positions are still wrong by a constant factor, export with `--fbx-units`
   (Roblox's documented "FBX Unit Scale": the file then says 100 cm per unit) and
   compare.
+
+### Summoner batch 3 timing
+
+Personality: a calm battlefield controller. Upright, one hand always raised as if
+conducting, the head scanning the field, weight on one leg; gestures start in the
+hands and forearms, the body follows. (The Warlock is heavy and dark; the Brute
+hunched.) Preview body is green.
+
+| Animation | Frames | Length | Markers | Matches server? |
+|---|---|---|---|---|
+| Summoner_Idle | 108 loop | 3.60 s | none | n/a |
+| Summoner_Spawn | 90 | 2.97 s | Appear 0.233 s, Rise 1.633 s | n/a (no server spawn timing) |
+| Summoner_Summon (Q, Raise) | 64 | 2.10 s | Summon 0.800 s | = Raise `WindUp` 0.8 (checked) |
+| Summoner_Command | 54 | 1.77 s | Command 0.367 s | **no ability: a gesture only**, play it from your own code if wanted |
+| Summoner_Attack (Soul Bolt) | 20 | 0.63 s | Release 0.133 s | inside the 0.7 s Cooldown (checked); the bolt spawns on the click, about 0.13 s before the hand releases |
+| Summoner_Repel (R, Slam) | 54 | 1.77 s | Impact 0.600 s | = Repel `WindUp` 0.6 (checked). Repel is a push (Slam), not a summon |
+| Summoner_Shadowstep (E, Blink) | 22 | 0.70 s | Arrive 0.000 s | the server teleports on the click; the clip is the arrival |
+| Summoner_HitReact | 18 | 0.57 s | Hit 0.067 s | none |
+| Summoner_Stagger | 44 | 1.43 s | Hit 0.100 s | none |
+| Summoner_Death | 96 | 3.17 s | GroundHit 2.200 s | none; hold the last frame |
+
+Files: `animation/Summoner.blend` (from `tools/blender/author_summoner.py`), exports in
+`animation/export/Summoner/` (not committed, made by the fixed export path).
 
 ## Daily use
 
